@@ -394,6 +394,14 @@ class PrescanResponse(BaseModel):
     # groups; fan-in outliers = the Migration Hub Jobs blast-radius list).
     cycle_count:            int = 0
     cycles:                 list[list[str]] = Field(default_factory=list)
+    # T3: one schedule-pattern bucket per job (Calendar-driven, Intraday
+    # cyclic, Multiple daily, Business-day-only, Weekly, Daily fixed-time,
+    # Run-window constrained, Event-only/on-demand, Unscheduled).
+    schedule_patterns:      dict[str, int] = Field(default_factory=dict)
+    # T8: named-resource consuming-job counts. Not the resource's own
+    # total capacity -- see analysis/prescan.py's compute_prescan note.
+    resources:              list[dict[str, Any]] = Field(default_factory=list)
+    max_load_jobs:          int = 0
     machines_named:         int = 0
     machines_defined:       int = 0
     calendars_named:        int = 0

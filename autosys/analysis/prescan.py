@@ -92,6 +92,46 @@ def _find_cycles(deps_of: dict[str, frozenset[str]], cap: int = 20) -> tuple[int
     return len(seen_cycles), shown
 
 
+_WEEKDAY_TOKENS = frozenset({"mo", "tu", "we", "th", "fr"})
+
+
+def _schedule_pattern(r: JobRow) -> str:
+    """T3 (09-buyer-acceptance-framework.md SS3): one schedule-pattern
+    bucket per job, in priority order -- a job routinely has more than one
+    scheduling mechanism set at once (e.g. days_of_week plus start_times
+    is normal), so this must pick one bucket per job the same way
+    classify_for_sizing picks one class, not count every field independently.
+
+    Calendar-driven takes priority over raw day/time fields because a
+    calendar overrides them operationally (AutoSys evaluates run_calendar
+    before days_of_week); intraday/multi-daily take priority over a plain
+    weekly/daily bucket because they are the more specific fact. "Monthly"
+    is deliberately not its own bucket: in a real AutoSys estate a monthly
+    pattern is expressed via a named calendar (e.g. "month_end"), which
+    this function already buckets as calendar-driven -- inventing a
+    separate monthly guess from no calendar data would be less honest.
+    """
+    if r.run_calendar or r.exclude_calendar:
+        return "Calendar-driven"
+    if r.start_mins:
+        return "Intraday cyclic"
+    start_times = [t for t in (r.start_times or "").split(",") if t.strip()]
+    days = {d.strip().lower() for d in (r.days_of_week or "").split(",") if d.strip()}
+    if len(start_times) > 1:
+        return "Multiple daily"
+    if start_times:
+        if days == _WEEKDAY_TOKENS:
+            return "Business-day-only"
+        if days and days != {"all"}:
+            return "Weekly"
+        return "Daily fixed-time"
+    if r.run_window:
+        return "Run-window constrained"
+    if r.condition and r.condition.strip():
+        return "Event-only / on-demand"
+    return "Unscheduled"
+
+
 def _fingerprint(rows: list[JobRow]) -> str:
     """Same estate, same fingerprint, regardless of row order -- used by
     the caller (T26's §3.4) to detect whether the JIL changed between the
@@ -134,10 +174,22 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
     # after this loop -- built here since condition_job_refs is already
     # being called per row for dangling_refs; no second parse pass.
     deps_of: dict[str, frozenset[str]] = {}
+    schedule_patterns: collections.Counter = collections.Counter()
+    # T8 (S3 virtual resources & concurrency): named-resource consuming-job
+    # counts, same shape as calendars_by_name. NOT the resource's own total
+    # capacity (max_load on the resource DEFINITION, models/resource.py's
+    # VirtualResource) -- that lives in the separate virtual_resources
+    # table, same gap pattern as T5's calendar dates. job_load defaults to
+    # 1 on every job regardless of whether concurrency control is actually
+    # configured, so max_load_jobs counts only jobs that explicitly set a
+    # ceiling -- the real signal that someone configured this.
+    resources_by_name: dict[str, int] = collections.Counter()
+    max_load_jobs = 0
 
     for r in rows:
         jt = (r.job_type or "CMD").upper()
         by_job_type[jt] += 1
+        schedule_patterns[_schedule_pattern(r)] += 1
         for m in split_machines(r.machine):
             machines_named.add(m)
         for cal, kind in ((r.run_calendar, "run"), (r.exclude_calendar, "exclude")):
@@ -163,6 +215,13 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
                     dangling_refs.add(ref)
         if r.application or r.sub_application or r.group:
             jobs_with_app_or_group += 1
+        if r.resources:
+            for res in r.resources.split(","):
+                res = res.strip()
+                if res:
+                    resources_by_name[res] += 1
+        if r.max_load is not None:
+            max_load_jobs += 1
 
         if jt == "BOX":
             continue  # boxes carry no command, no class, no family membership
@@ -188,6 +247,12 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
         "non_box": sum(1 for r in rows if (r.job_type or "CMD").upper() != "BOX"),
         "by_job_type": dict(by_job_type),
         "cycle_count": cycle_count,
+        "schedule_patterns": dict(schedule_patterns),
+        "resources": [
+            {"name": name, "consuming_jobs": n}
+            for name, n in sorted(resources_by_name.items(), key=lambda kv: (-kv[1], kv[0]))
+        ],
+        "max_load_jobs": max_load_jobs,
         "cycles": cycles_shown,
         "machines_named": len(machines_named),
         "calendars_named": len(calendars_named),
