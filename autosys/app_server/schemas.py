@@ -353,6 +353,17 @@ class AITokenBudgetResponse(BaseModel):
     pricing_note: str = ""
 
 
+class RouteEffortResponse(BaseModel):
+    """Expert-judgment human-hours by AI-delivery route -- see
+    effort_by_route.py. Not a quote; see its own disclaimer field."""
+    min_hours: float
+    max_hours: float
+    confidence: str
+    calibration_status: str
+    by_route: dict[str, dict[str, float]] = {}
+    disclaimer: str = ""
+
+
 class AssessmentCoverage(BaseModel):
     """
     How many jobs' operational-risk numbers rest on real evidence versus a
@@ -529,6 +540,7 @@ class AssessmentReportResponse(BaseModel):
     box_breakdown:  list[dict[str, Any]] = []
     summary:        AssessmentSummaryResponse
     ai_token_budget: Optional[AITokenBudgetResponse] = None
+    route_effort:   Optional[RouteEffortResponse] = None
     workload:       AssessmentWorkload = AssessmentWorkload()
 
 

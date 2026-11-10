@@ -47,6 +47,7 @@ from autosys.analysis.box_trace import (
 )
 from autosys.analysis import simulated_risk
 from autosys.analysis.ai_token_estimate import AITokenEstimate, compute_token_budget
+from autosys.analysis.effort_by_route import compute_effort_by_route
 from autosys.analysis.complexity import (
     AssessmentSummary, JobAssessment, astronomer_mapping, box_effort_breakdown,
     build_report, compute_summary, export_csv, risk_mitigation,
@@ -64,7 +65,7 @@ from autosys.app_server.schemas import (
     AssessmentCoverage, AssessmentJobRecord, AssessmentReportResponse,
     AssessmentSimulation, AssessmentSummaryResponse, AssessmentWorkload,
     BoxTraceJobEntry, BoxTraceRequest, BoxTraceResponse, BoxTraceTransitionEntry,
-    ManifestResponse, PrescanResponse,
+    ManifestResponse, PrescanResponse, RouteEffortResponse,
 )
 from autosys.db.repository import (
     calendars as calendar_repo, globs as global_repo, jobs as job_repo, machines as machine_repo,
@@ -246,6 +247,14 @@ def _ai_token_budget_response(ai_budget) -> AITokenBudgetResponse:
     )
 
 
+def _route_effort_response(route_effort) -> RouteEffortResponse:
+    return RouteEffortResponse(
+        min_hours=route_effort.min_hours, max_hours=route_effort.max_hours,
+        confidence=route_effort.confidence, calibration_status=route_effort.calibration_status,
+        by_route=route_effort.by_route, disclaimer=route_effort.disclaimer,
+    )
+
+
 @router.get("/prescan", response_model=PrescanResponse)
 def get_prescan(
     session: Session     = Depends(get_session),
@@ -328,6 +337,7 @@ def get_report(
         simulate=simulate, wait_s=simulated_risk.default_wait_s(),
     )
     ai_budget = compute_token_budget(a.results)
+    route_effort = compute_effort_by_route(ai_budget)
     # Measured over the same jobs the report covers, so a box-filtered report
     # never carries the whole estate's workload. Boxes have no runs of their
     # own, and file watchers' "runs" are waits that become sensors in Airflow,
@@ -350,6 +360,7 @@ def get_report(
         box_breakdown  = box_effort_breakdown(a.results),
         summary        = _summary_response(a.summary),
         ai_token_budget = _ai_token_budget_response(ai_budget),
+        route_effort   = _route_effort_response(route_effort),
         workload       = AssessmentWorkload(**workload.as_dict()),
     )
 
@@ -423,6 +434,7 @@ def get_migration_report(
         session, request, box=None, cycles=cycles, simulate=True, wait_s=None, force=True,
     )
     ai_budget = compute_token_budget(a.results)
+    route_effort = compute_effort_by_route(ai_budget)
     return {
         "generated_at": datetime.now().isoformat(),
         "job_count": len(a.results),
@@ -432,5 +444,6 @@ def get_migration_report(
         "box_breakdown": box_effort_breakdown(a.results),
         "summary": _summary_response(a.summary).model_dump(),
         "ai_token_budget": _ai_token_budget_response(ai_budget).model_dump(),
+        "route_effort": _route_effort_response(route_effort).model_dump(),
         "csv": export_csv(a.results),
     }
