@@ -94,17 +94,26 @@ def _find_cycles(deps_of: dict[str, frozenset[str]], cap: int = 20) -> tuple[int
     return len(seen_cycles), shown
 
 
-def _critical_workflows(rows: list["JobRow"]) -> list[dict[str, Any]]:
-    """T12 (09-buyer-acceptance-framework.md SS3): one row per top-level box
-    -- a "workflow" in the buyer sense is a named, orchestrated flow, not a
-    bare standalone job (those are already covered, at depth 0, by T4's
-    box-nesting table). `job_count` is the non-box descendant count found
-    anywhere beneath that root; `longest_chain` is the deepest box-nesting
-    level reached under it. Business process, criticality tier, SLA,
-    upstream/downstream systems and regulatory relevance are deliberately
-    absent: none of the five is derivable from a JIL job definition, all
-    five are customer/business facts (SS8's questionnaire covers
-    criticality explicitly)."""
+def _critical_workflows(rows: list["JobRow"], deps_of: dict[str, frozenset[str]]) -> dict[str, Any]:
+    """T12 (09-buyer-acceptance-framework.md SS3) + D5 (SS4, "Dependency
+    graph, critical workflows"): one row per top-level box -- a "workflow"
+    in the buyer sense is a named, orchestrated flow, not a bare standalone
+    job (those are already covered, at depth 0, by T4's box-nesting table).
+    `job_count` is the non-box descendant count found anywhere beneath that
+    root; `longest_chain` is the deepest box-nesting level reached under
+    it. Business process, criticality tier, SLA, upstream/downstream
+    systems and regulatory relevance are deliberately absent: none of the
+    five is derivable from a JIL job definition, all five are
+    customer/business facts (SS8's questionnaire covers criticality
+    explicitly).
+
+    D5 additionally needs the dependency edges *between* workflows, for the
+    dependency-graph diagram: reusing `deps_of` (job -> real prerequisite
+    jobs, already built once in compute_prescan's main loop) rather than a
+    second condition_job_refs pass, collapsed through each job's workflow
+    root. An edge only counts when both ends resolve to a named workflow
+    (a top-level box) -- the same "no bare top-level job is a workflow"
+    rule `job_count` applies above."""
     parent_of: dict[str, str] = {}
     is_box: dict[str, bool] = {}
     for r in rows:
@@ -122,20 +131,41 @@ def _critical_workflows(rows: list["JobRow"]) -> list[dict[str, Any]]:
 
     job_count: collections.Counter = collections.Counter()
     longest_chain: dict[str, int] = {}
+    root_of: dict[str, str] = {}
     for r in rows:
+        root, _ = root_and_depth(r.job_name)
+        root_of[r.job_name] = root
         if (r.job_type or "CMD").upper() == "BOX":
             continue  # only real work units count toward a workflow's size
-        root, depth = root_and_depth(r.job_name)
+        _, depth = root_and_depth(r.job_name)
         if not is_box.get(root, False):
             continue  # a bare top-level job is not a named workflow
         job_count[root] += 1
         if depth > longest_chain.get(root, 0):
             longest_chain[root] = depth
 
-    return [
-        {"name": name, "job_count": n, "longest_chain": longest_chain.get(name, 0)}
-        for name, n in job_count.most_common()
-    ]
+    cross_edges: collections.Counter = collections.Counter()
+    for job_name, prereqs in deps_of.items():
+        job_root = root_of.get(job_name)
+        if job_root is None or not is_box.get(job_root, False):
+            continue
+        for prereq in prereqs:
+            prereq_root = root_of.get(prereq)
+            if prereq_root is None or not is_box.get(prereq_root, False):
+                continue
+            if prereq_root != job_root:
+                cross_edges[(prereq_root, job_root)] += 1
+
+    return {
+        "workflows": [
+            {"name": name, "job_count": n, "longest_chain": longest_chain.get(name, 0)}
+            for name, n in job_count.most_common()
+        ],
+        "workflow_edges": [
+            {"from": a, "to": b, "jobs": n}
+            for (a, b), n in sorted(cross_edges.items(), key=lambda kv: (-kv[1], kv[0]))
+        ],
+    }
 
 
 _WEEKDAY_TOKENS = frozenset({"mo", "tu", "we", "th", "fr"})
@@ -308,6 +338,7 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
             families[family][kind] += 1
 
     cycle_count, cycles_shown = _find_cycles(deps_of)
+    workflow_data = _critical_workflows(rows, deps_of)
 
     return {
         "job_count": len(rows),
@@ -339,7 +370,8 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
             {"name": name, "referencing_jobs": n}
             for name, n in sorted(globals_by_name.items(), key=lambda kv: (-kv[1], kv[0]))
         ],
-        "workflows": _critical_workflows(rows),
+        "workflows": workflow_data["workflows"],
+        "workflow_edges": workflow_data["workflow_edges"],
         "clock_jobs": clock_jobs,
         "clock_no_tz": clock_no_tz,
         "dangling_refs": len(dangling_refs),

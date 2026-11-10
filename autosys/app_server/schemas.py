@@ -428,6 +428,11 @@ class PrescanResponse(BaseModel):
     # relevance are a stated gap -- all five are customer/business facts,
     # not derivable from a JIL job definition.
     workflows:              list[dict[str, Any]] = Field(default_factory=list)
+    # D5 (SS4 dependency-graph diagram): edges between two top-level boxes
+    # where one's job depends on the other's -- collapsed from the same
+    # non-dangling condition_job_refs edges risk.cycles is built from, see
+    # analysis/prescan.py's compute_prescan/_critical_workflows note.
+    workflow_edges:         list[dict[str, Any]] = Field(default_factory=list)
     clock_jobs:             int = 0
     clock_no_tz:            int = 0
     dangling_refs:          int = 0
