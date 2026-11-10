@@ -40,6 +40,58 @@ _CRED_MARKERS = frozenset({
 })
 
 
+_NO_MORE = object()
+
+
+def _find_cycles(deps_of: dict[str, frozenset[str]], cap: int = 20) -> tuple[int, list[list[str]]]:
+    """T10 (09-buyer-acceptance-framework.md SS3): weakly-connected-component
+    and chain-depth both already exist elsewhere in this report (cutover
+    groups, box-wave findings) under different names -- this is the one
+    piece of T10 genuinely missing: AutoSys condition chains can cycle
+    (A depends on B depends on A), and an Airflow DAG cannot represent one
+    at all. Flagging every such cycle by name is a real, estate-specific
+    finding, not a generic migration risk statement.
+
+    Standard iterative white/gray/black DFS over `deps_of` (job -> the
+    jobs its condition references) -- iterative so a large estate's chain
+    depth can never hit Python's recursion limit. Returns (total distinct
+    cycles found, up to `cap` of them as node-name paths for display);
+    the total is never capped, only the list shown is.
+    """
+    WHITE, GRAY, BLACK = 0, 1, 2
+    color: dict[str, int] = {}
+    seen_cycles: set[frozenset] = set()
+    shown: list[list[str]] = []
+
+    for start in sorted(deps_of):
+        if color.get(start, WHITE) != WHITE:
+            continue
+        path = [start]
+        color[start] = GRAY
+        stack = [iter(sorted(deps_of.get(start, ())))]
+        while stack:
+            nxt = next(stack[-1], _NO_MORE)
+            if nxt is _NO_MORE:
+                color[path.pop()] = BLACK
+                stack.pop()
+                continue
+            state = color.get(nxt, WHITE)
+            if state == WHITE:
+                color[nxt] = GRAY
+                path.append(nxt)
+                stack.append(iter(sorted(deps_of.get(nxt, ()))))
+            elif state == GRAY:
+                idx = path.index(nxt)
+                cycle_nodes = path[idx:]
+                key = frozenset(cycle_nodes)
+                if key not in seen_cycles:
+                    seen_cycles.add(key)
+                    if len(shown) < cap:
+                        shown.append(cycle_nodes + [nxt])
+            # state == BLACK: fully explored elsewhere, not a new cycle here
+    return len(seen_cycles), shown
+
+
 def _fingerprint(rows: list[JobRow]) -> str:
     """Same estate, same fingerprint, regardless of row order -- used by
     the caller (T26's §3.4) to detect whether the JIL changed between the
@@ -59,6 +111,15 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
     by_job_type: collections.Counter = collections.Counter()
     machines_named: set[str] = set()
     calendars_named: set[str] = set()
+    # T5 (09-buyer-acceptance-framework.md SS3): per-calendar-name
+    # referencing-job counts, split by run_calendar vs exclude_calendar --
+    # both JIL attributes on Job itself, so this needs no new input beyond
+    # the JIL already loaded. Deliberately NOT the calendar's actual date
+    # list or a cron-expressibility verdict: those live in the separate
+    # `calendars` DB table (models/calendar.py), which a JIL upload never
+    # carries -- out of this function's reach, and out of scope for a plain
+    # JIL-only assessment until that table's data is an accepted input too.
+    calendars_by_name: dict[str, dict[str, int]] = {}
     globals_named: set[str] = set()
     clock_jobs = 0
     clock_no_tz = 0
@@ -69,15 +130,22 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
     unclassified = 0
     jobs_with_app_or_group = 0
     families: dict[str, dict[str, int]] = collections.defaultdict(lambda: {"wrapper": 0, "native": 0})
+    # T10: real (non-dangling) job->prerequisite edges, for cycle detection
+    # after this loop -- built here since condition_job_refs is already
+    # being called per row for dangling_refs; no second parse pass.
+    deps_of: dict[str, frozenset[str]] = {}
 
     for r in rows:
         jt = (r.job_type or "CMD").upper()
         by_job_type[jt] += 1
         for m in split_machines(r.machine):
             machines_named.add(m)
-        for cal in (r.run_calendar, r.exclude_calendar):
+        for cal, kind in ((r.run_calendar, "run"), (r.exclude_calendar, "exclude")):
             if cal and cal.strip():
-                calendars_named.add(cal.strip())
+                name = cal.strip()
+                calendars_named.add(name)
+                entry = calendars_by_name.setdefault(name, {"run_jobs": 0, "exclude_jobs": 0})
+                entry[f"{kind}_jobs"] += 1
         for text in (r.command, r.std_out_file, r.std_err_file, r.std_in_file):
             if text:
                 globals_named.update(_GLOBAL_RE.findall(text))
@@ -85,9 +153,14 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
             clock_jobs += 1
             if not r.timezone:
                 clock_no_tz += 1
-        for ref in condition_job_refs(r.condition):
-            if ref not in names:
-                dangling_refs.add(ref)
+        refs = condition_job_refs(r.condition)
+        if refs:
+            real_refs = refs & names
+            if real_refs:
+                deps_of[r.job_name] = real_refs
+            for ref in refs:
+                if ref not in names:
+                    dangling_refs.add(ref)
         if r.application or r.sub_application or r.group:
             jobs_with_app_or_group += 1
 
@@ -108,12 +181,23 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
         if family and kind:
             families[family][kind] += 1
 
+    cycle_count, cycles_shown = _find_cycles(deps_of)
+
     return {
         "job_count": len(rows),
         "non_box": sum(1 for r in rows if (r.job_type or "CMD").upper() != "BOX"),
         "by_job_type": dict(by_job_type),
+        "cycle_count": cycle_count,
+        "cycles": cycles_shown,
         "machines_named": len(machines_named),
         "calendars_named": len(calendars_named),
+        "calendars": [
+            {"name": name, "run_jobs": e["run_jobs"], "exclude_jobs": e["exclude_jobs"]}
+            for name, e in sorted(
+                calendars_by_name.items(),
+                key=lambda kv: (-(kv[1]["run_jobs"] + kv[1]["exclude_jobs"]), kv[0]),
+            )
+        ],
         "globals_named": len(globals_named),
         "clock_jobs": clock_jobs,
         "clock_no_tz": clock_no_tz,

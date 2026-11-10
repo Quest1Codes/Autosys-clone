@@ -388,10 +388,21 @@ class PrescanResponse(BaseModel):
     job_count:              int = 0
     non_box:                int = 0
     by_job_type:            dict[str, int] = Field(default_factory=dict)
+    # T10 (09-buyer-acceptance-framework.md SS3): dependency-graph cycles --
+    # the one piece of T10 this clone's existing output didn't already
+    # cover under another name (weakly-connected-components ~= cutover
+    # groups; fan-in outliers = the Migration Hub Jobs blast-radius list).
+    cycle_count:            int = 0
+    cycles:                 list[list[str]] = Field(default_factory=list)
     machines_named:         int = 0
     machines_defined:       int = 0
     calendars_named:        int = 0
     calendars_defined:      int = 0
+    # T5: per-calendar-name run/exclude referencing-job counts. Not the
+    # calendar's own date list or a cron-expressibility verdict -- those
+    # live in the separate calendars table, which a JIL upload never
+    # carries; see analysis/prescan.py's compute_prescan for the same note.
+    calendars:              list[dict[str, Any]] = Field(default_factory=list)
     globals_named:          int = 0
     globals_defined:        int = 0
     clock_jobs:             int = 0
