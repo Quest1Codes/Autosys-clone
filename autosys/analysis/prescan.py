@@ -25,7 +25,9 @@ from typing import Any
 from autosys.analysis.classification import classify_row
 from autosys.analysis.condition_refs import condition_job_refs
 from autosys.analysis.disposition import is_windows_shaped
-from autosys.analysis.size_model import FAMILY, OTHER_INTEGRATION, UNKNOWN_CLASSES, _GLOBAL_RE, split_machines
+from autosys.analysis.size_model import (
+    FAMILY, OTHER_INTEGRATION, UNKNOWN_CLASSES, _GLOBAL_RE, split_machines, split_resources,
+)
 from autosys.db.schema import JobRow
 
 # Every marker classify_row's `traits` can carry that is evidence of a
@@ -283,11 +285,8 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
                     dangling_refs.add(ref)
         if r.application or r.sub_application or r.group:
             jobs_with_app_or_group += 1
-        if r.resources:
-            for res in r.resources.split(","):
-                res = res.strip()
-                if res:
-                    resources_by_name[res] += 1
+        for res in split_resources(r.resources):
+            resources_by_name[res] += 1
         if r.max_load is not None:
             max_load_jobs += 1
 

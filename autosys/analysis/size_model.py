@@ -259,6 +259,27 @@ def split_machines(value: str | None) -> list[str]:
     return [m.strip() for m in (value or "").split(",") if m.strip()]
 
 
+# Real AutoSys `resources:` syntax is either a plain comma-separated list of
+# names (`resources: RES_A,RES_B`) or one or more parenthesized tuples
+# (`resources: (RES_A, quantity=1, free=Y)` -- quantity and the free/busy
+# flag are this JOB's usage of the resource, not the resource's own
+# definition). A naive comma-split on the parenthesized form breaks one
+# resource reference into several fake ones (`(RES_A`, `quantity=1`,
+# `free=Y)`), found during the Batch 3 layout QA pass on a resource string
+# this exact shape. `_RESOURCE_TUPLE_RE` consumes each parenthesized group
+# as a single reference before the remainder is comma-split for the plain
+# form.
+_RESOURCE_TUPLE_RE = re.compile(r"\(\s*([A-Za-z0-9_.]+)[^)]*\)")
+
+
+def split_resources(value: str | None) -> list[str]:
+    text = value or ""
+    names = _RESOURCE_TUPLE_RE.findall(text)
+    remainder = _RESOURCE_TUPLE_RE.sub("", text)
+    names.extend(n.strip() for n in remainder.split(",") if n.strip())
+    return names
+
+
 def flow_roots(rows: list[JobRow]) -> dict[str, str]:
     """Job name -> flow id. Same answer regardless of row order, even if
     a malformed export has a box_name loop."""
