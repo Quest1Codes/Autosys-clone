@@ -92,6 +92,50 @@ def _find_cycles(deps_of: dict[str, frozenset[str]], cap: int = 20) -> tuple[int
     return len(seen_cycles), shown
 
 
+def _critical_workflows(rows: list["JobRow"]) -> list[dict[str, Any]]:
+    """T12 (09-buyer-acceptance-framework.md SS3): one row per top-level box
+    -- a "workflow" in the buyer sense is a named, orchestrated flow, not a
+    bare standalone job (those are already covered, at depth 0, by T4's
+    box-nesting table). `job_count` is the non-box descendant count found
+    anywhere beneath that root; `longest_chain` is the deepest box-nesting
+    level reached under it. Business process, criticality tier, SLA,
+    upstream/downstream systems and regulatory relevance are deliberately
+    absent: none of the five is derivable from a JIL job definition, all
+    five are customer/business facts (SS8's questionnaire covers
+    criticality explicitly)."""
+    parent_of: dict[str, str] = {}
+    is_box: dict[str, bool] = {}
+    for r in rows:
+        is_box[r.job_name] = (r.job_type or "CMD").upper() == "BOX"
+        if r.box_name:
+            parent_of[r.job_name] = r.box_name
+
+    def root_and_depth(name: str) -> tuple[str, int]:
+        depth, seen, current = 0, set(), name
+        while current in parent_of and current not in seen:
+            seen.add(current)
+            current = parent_of[current]
+            depth += 1
+        return current, depth
+
+    job_count: collections.Counter = collections.Counter()
+    longest_chain: dict[str, int] = {}
+    for r in rows:
+        if (r.job_type or "CMD").upper() == "BOX":
+            continue  # only real work units count toward a workflow's size
+        root, depth = root_and_depth(r.job_name)
+        if not is_box.get(root, False):
+            continue  # a bare top-level job is not a named workflow
+        job_count[root] += 1
+        if depth > longest_chain.get(root, 0):
+            longest_chain[root] = depth
+
+    return [
+        {"name": name, "job_count": n, "longest_chain": longest_chain.get(name, 0)}
+        for name, n in job_count.most_common()
+    ]
+
+
 _WEEKDAY_TOKENS = frozenset({"mo", "tu", "we", "th", "fr"})
 
 
@@ -150,6 +194,14 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
     names = {r.job_name for r in rows}
     by_job_type: collections.Counter = collections.Counter()
     machines_named: set[str] = set()
+    # T6 (09-buyer-acceptance-framework.md SS3): named-machine assigned-job
+    # counts, same shape as T5's calendars_by_name and T8's resources_by_name.
+    # NOT OS/agent-version/agent-support-status/network-zone -- those live on
+    # the machine's own insert_machine: definition, in the separate machines
+    # table (models/machine.py), same gap pattern as T5's calendar dates and
+    # T8's resource capacity: machine_repo, reachable only with a session,
+    # fills machines_defined; a JIL job-rows upload never carries it.
+    machines_by_name: dict[str, int] = collections.Counter()
     calendars_named: set[str] = set()
     # T5 (09-buyer-acceptance-framework.md SS3): per-calendar-name
     # referencing-job counts, split by run_calendar vs exclude_calendar --
@@ -161,6 +213,17 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
     # JIL-only assessment until that table's data is an accepted input too.
     calendars_by_name: dict[str, dict[str, int]] = {}
     globals_named: set[str] = set()
+    # T7 (09-buyer-acceptance-framework.md SS3): named-global-variable
+    # referencing-job counts -- a job whose command/std_out/std_err/std_in
+    # contains `$$NAME` is a *reader* of that value at run time. Real
+    # AutoSys has no comparable job-attribute shape for *writing* a global
+    # (that happens via a `sendevent -E SET_GLOBAL` command invocation, a
+    # free-form shape this codebase has no existing detection rule for --
+    # see classification_rules.json's T-GLOBAL-VAR, which only matches the
+    # `$$NAME` read shape). Writer/reader split, update mechanism and
+    # cross-job-signal verdict are therefore a stated gap, not a guess;
+    # value and ownership are questionnaire inputs (SS8).
+    globals_by_name: dict[str, int] = collections.Counter()
     clock_jobs = 0
     clock_no_tz = 0
     dangling_refs: set[str] = set()
@@ -192,15 +255,20 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
         schedule_patterns[_schedule_pattern(r)] += 1
         for m in split_machines(r.machine):
             machines_named.add(m)
+            machines_by_name[m] += 1
         for cal, kind in ((r.run_calendar, "run"), (r.exclude_calendar, "exclude")):
             if cal and cal.strip():
                 name = cal.strip()
                 calendars_named.add(name)
                 entry = calendars_by_name.setdefault(name, {"run_jobs": 0, "exclude_jobs": 0})
                 entry[f"{kind}_jobs"] += 1
+        job_globals: set[str] = set()
         for text in (r.command, r.std_out_file, r.std_err_file, r.std_in_file):
             if text:
-                globals_named.update(_GLOBAL_RE.findall(text))
+                job_globals.update(_GLOBAL_RE.findall(text))
+        globals_named.update(job_globals)
+        for g in job_globals:
+            globals_by_name[g] += 1
         if r.start_times or r.start_mins:
             clock_jobs += 1
             if not r.timezone:
@@ -255,6 +323,10 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
         "max_load_jobs": max_load_jobs,
         "cycles": cycles_shown,
         "machines_named": len(machines_named),
+        "machines": [
+            {"name": name, "assigned_jobs": n}
+            for name, n in sorted(machines_by_name.items(), key=lambda kv: (-kv[1], kv[0]))
+        ],
         "calendars_named": len(calendars_named),
         "calendars": [
             {"name": name, "run_jobs": e["run_jobs"], "exclude_jobs": e["exclude_jobs"]}
@@ -264,6 +336,11 @@ def compute_prescan(rows: list[JobRow]) -> dict[str, Any]:
             )
         ],
         "globals_named": len(globals_named),
+        "globals": [
+            {"name": name, "referencing_jobs": n}
+            for name, n in sorted(globals_by_name.items(), key=lambda kv: (-kv[1], kv[0]))
+        ],
+        "workflows": _critical_workflows(rows),
         "clock_jobs": clock_jobs,
         "clock_no_tz": clock_no_tz,
         "dangling_refs": len(dangling_refs),

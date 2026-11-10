@@ -404,6 +404,11 @@ class PrescanResponse(BaseModel):
     max_load_jobs:          int = 0
     machines_named:         int = 0
     machines_defined:       int = 0
+    # T6: named-machine assigned-job counts. Not OS/agent version/agent
+    # support status/network zone -- those live on the machine's own
+    # insert_machine: definition, in the separate machines table, same gap
+    # pattern as calendars below; see analysis/prescan.py's compute_prescan.
+    machines:               list[dict[str, Any]] = Field(default_factory=list)
     calendars_named:        int = 0
     calendars_defined:      int = 0
     # T5: per-calendar-name run/exclude referencing-job counts. Not the
@@ -413,6 +418,16 @@ class PrescanResponse(BaseModel):
     calendars:              list[dict[str, Any]] = Field(default_factory=list)
     globals_named:          int = 0
     globals_defined:        int = 0
+    # T7: named-global-variable referencing-job counts ($$NAME read shape
+    # only -- writer detection and value/ownership are a stated gap; see
+    # analysis/prescan.py's compute_prescan for why.
+    globals:                list[dict[str, Any]] = Field(default_factory=list)
+    # T12: one row per top-level box ("workflow"), with its non-box
+    # descendant count and longest box-nesting depth. Business process,
+    # criticality tier, SLA, upstream/downstream systems and regulatory
+    # relevance are a stated gap -- all five are customer/business facts,
+    # not derivable from a JIL job definition.
+    workflows:              list[dict[str, Any]] = Field(default_factory=list)
     clock_jobs:             int = 0
     clock_no_tz:            int = 0
     dangling_refs:          int = 0
