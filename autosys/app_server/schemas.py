@@ -349,6 +349,14 @@ class AITokenBudgetResponse(BaseModel):
     architecture_pattern_count: int
     by_route: dict[str, dict[str, int]] = {}
     by_tier:  dict[str, dict[str, int]] = {}
+    # Per-job route/pattern classification (T32/B3, 10-implementation-plan.md
+    # SS6.8's workbook columns) -- route/pattern_key/drivers straight off
+    # AITokenEstimate, keyed by job_name. Not used by the token-budget
+    # narrative section itself (which only ever needed the aggregates
+    # above); exists so the workbook's per-job sheet can cite the same
+    # routing decision the token-budget chapter already prices, instead of
+    # re-deriving or guessing it.
+    by_job: dict[str, dict[str, str]] = {}
     disclaimer:   str = ""
     pricing_note: str = ""
 

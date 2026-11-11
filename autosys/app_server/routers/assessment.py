@@ -243,6 +243,13 @@ def _ai_token_budget_response(ai_budget) -> AITokenBudgetResponse:
         pattern_count=ai_budget.pattern_count,
         architecture_pattern_count=ai_budget.architecture_pattern_count,
         by_route=ai_budget.by_route, by_tier=ai_budget.by_tier,
+        by_job={
+            job_name: {
+                "route": est.route, "pattern_key": est.pattern_key,
+                "role": est.role, "drivers": est.drivers,
+            }
+            for job_name, est in ai_budget.by_job.items()
+        },
         disclaimer=ai_budget.disclaimer, pricing_note=ai_budget.pricing_note,
     )
 
