@@ -127,7 +127,14 @@ def _build_payload(session: Session, answers: dict | None) -> dict[str, Any]:
     thread-safe, so the request's session is never touched here."""
     rows = list(session.scalars(select(JobRow)))
     manifest = build_manifest(rows, session)
-    vector = size(rows)
+    # A8 (10-implementation-plan.md §5): size()'s own low/high narrowing
+    # (R via vendor_runtime__*/windows_execution_plan, PR via
+    # migration_cutover_strategy, B via target_platform/team_skill_profile)
+    # never fired -- `answers` was built here but never threaded into this
+    # call, so every size.* range stayed at its widest, unanswered-
+    # questionnaire spread regardless of what the customer actually
+    # answered.
+    vector = size(rows, answers)
     return {
         "manifest": [
             {"job_name": m.job_name, "class_": m.class_, "best": m.best,
