@@ -261,8 +261,8 @@ Notes on the folders above that are not part of the simulator itself:
 
 ### Prerequisites
 
-- Python **3.10 – 3.13** (the pinned `pydantic` 2.11 does not support 3.14 or later;
-  the Docker image uses 3.12)
+- Python **3.10 – 3.13**, enforced by `requires-python` in `pyproject.toml` (the pinned
+  `pydantic` 2.11 has no wheels for 3.14; the Docker image and CI use 3.12)
 - Node.js 18+ (for WCC frontend only)
 - No external services required — pure SQLite, no Docker needed
 
@@ -518,7 +518,7 @@ FastAPI application server exposing:
 |----------|--------|-------------|
 | `/api/v1/jobs` | GET | List all jobs (with filtering) |
 | `/api/v1/jobs/{name}` | GET | Job detail with runs + children |
-| `/api/v1/jobs/{name}/sendevent` | POST | Send an event to a job |
+| `/api/v1/jobs/{name}/sendevent` | POST | Send an event to a job (`409` for `STARTJOB`/`FORCE_STARTJOB` on a dry-run server once real history is imported) |
 | `/api/v1/events` | GET | List pending events |
 | `/api/v1/events/history` | GET | List processed events |
 | `/api/v1/runs` | GET | Run history (optional `?job=` filter) |
@@ -550,13 +550,24 @@ FastAPI application server exposing:
 
 The Workload Control Centre is a React + TypeScript single-page app (`wcc-frontend/`) that provides:
 
-- **Job Grid** — sortable, filterable table of all jobs with live status updates
+- **Job Grid** — sortable table of all jobs with live status updates. Filters apply as you
+  type or pick (job name, status, and a machine dropdown built from the estate); there is no
+  Apply button. Tick the checkbox on any rows (or the header box for every row shown) and a
+  toolbar action, such as Start Job or Kill Job, is sent to all of them.
 - **Job Detail** — definition, run history, children (for BOX jobs)
 - **Box Graph** — D3.js force-directed dependency graph
-- **Alarm Console** — active/cleared alarm list
+- **Alarm Console** — active/cleared alarm list; **Clear** needs the `operator` or `admin` role
 - **Live Updates** — SSE (Server-Sent Events) polling every 2 seconds
 
 The WCC backend (`autosys/wcc/app.py`) serves a JSON API + SSE stream consumed by the React frontend.
+
+**Real history and simulated runs never mix.** Once real run history has been imported
+(`autosys history import`, or *Import Run History* in the dashboard), a server running with
+`--dry-run` refuses `STARTJOB` and `FORCE_STARTJOB` with `409 Conflict`, the dashboard greys
+those actions out (and *Run All Boxes*), and the scheduler stops recording simulated run rows
+for time-triggered jobs. Kill, hold and ice events still work. The reverse also holds: history
+cannot be imported while simulated runs exist. To switch, run `autosys estate clear --yes` and
+re-import the JIL. A server running real execution (no `--dry-run`) is not affected.
 
 ### Alarms & Notifications
 
