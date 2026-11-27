@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchJobs, sendEvent } from '../api/jobs';
 import { useSSE } from '../hooks/useSSE';
@@ -6,12 +6,13 @@ import { useToast } from '../contexts/ToastContext';
 import { useExecutionMode } from '../contexts/ExecutionModeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { clearEstate } from '../api/estate';
+import { apiErrorMessage } from '../api/client';
 import StatusBadge from '../components/StatusBadge';
 import Header from '../components/Header';
 import SendEventModal from '../components/SendEventModal';
 import JilImportModal from '../components/JilImportModal';
 import HistoryImportModal from '../components/HistoryImportModal';
-import { getHistoryCoverage, historyMode } from '../api/history';
+import { getHistoryCoverage, historyMode, isSimulationBlocked } from '../api/history';
 import { getJobRiskMap } from '../api/assessment';
 import type { JobRisk } from '../api/assessment';
 import type { HistoryCoverageResponse } from '../api/history';
@@ -131,18 +132,25 @@ const JobMonitor: React.FC = () => {
   const { showToast } = useToast();
   const { isAdmin } = useAuth();
   const [clearingEstate, setClearingEstate] = useState(false);
-  const { dryRunOnly } = useExecutionMode();
+  const { dryRun, dryRunOnly } = useExecutionMode();
   const toolbarActions = dryRunOnly ? TOOLBAR_ACTIONS.filter(a => !HOLD_ICE_EVENTS.includes(a.id)) : TOOLBAR_ACTIONS;
   const [jobs, setJobs]           = useState<Job[]>([]);
   const [loading, setLoading]     = useState(true);
   const [selectedJob, setSelected]= useState<string | null>(null);
   const [expandedBoxes, setExpanded] = useState<Set<string>>(new Set());
-  const [modal, setModal]         = useState<{ open: boolean; event?: EventType }>({ open: false });
-  const [contextMenu, setCtxMenu] = useState<{ x: number; y: number; jobName: string } | null>(null);
-  const [filterName, setFilterName]   = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
-  const [filterMachine, setFilterMachine] = useState('');
-  const [appliedFilters, setAppliedFilters] = useState({ name: '', status: '', machine: '' });
+  const [modal, setModal]         = useState<{ open: boolean; event?: EventType; targets: string[] }>({ open: false, targets: [] });
+  const [contextMenu, setCtxMenu] = useState<{ x: number; y: number; jobName: string; targets: string[] } | null>(null);
+  // Jobs ticked in the first column. When any are ticked, toolbar actions apply
+  // to all of them; otherwise to the single highlighted row.
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  // Filters apply as you type or pick -- no Apply button. The name box is
+  // debounced so a large estate is not re-filtered on every keystroke.
+  const [nameInput, setNameInput] = useState('');
+  const [filters, setFilters] = useState({ name: '', status: '', machine: '' });
+  useEffect(() => {
+    const t = setTimeout(() => setFilters(f => (f.name === nameInput ? f : { ...f, name: nameInput })), 200);
+    return () => clearTimeout(t);
+  }, [nameInput]);
   const [sortKey, setSortKey]     = useState<SortKey>('job_name');
   const [sortAsc, setSortAsc]     = useState(true);
   const [sseStatus, setSseStatusLocal] = useState<'connecting'|'live'|'disconnected'>('connecting');
@@ -179,6 +187,15 @@ const JobMonitor: React.FC = () => {
   }, [showToast]);
 
   useEffect(() => { loadJobs(); }, [loadJobs]);
+  // Forget ticks for jobs that no longer exist (estate cleared or re-imported).
+  useEffect(() => {
+    setChecked(prev => {
+      if (prev.size === 0) return prev;
+      const names = new Set(jobs.map(j => j.job_name));
+      const next = new Set([...prev].filter(n => names.has(n)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [jobs]);
   useEffect(() => { loadCoverage(); }, [loadCoverage]);
   useEffect(() => { loadRisk(); }, [loadRisk]);
 
@@ -224,24 +241,58 @@ const JobMonitor: React.FC = () => {
   const handleContextMenu = (e: React.MouseEvent, jobName: string) => {
     e.preventDefault();
     setSelected(jobName);
-    setCtxMenu({ x: e.clientX, y: e.clientY, jobName });
+    // Right-clicking a ticked job acts on all ticked jobs; otherwise just that one.
+    const targets = checked.has(jobName) && checked.size > 1 ? [...checked] : [jobName];
+    setCtxMenu({ x: e.clientX, y: e.clientY, jobName, targets });
   };
 
+  // What a toolbar action applies to: every ticked job, else the highlighted row.
+  const toolbarTargets: string[] = checked.size > 0 ? [...checked] : selectedJob ? [selectedJob] : [];
+
   const handleToolbarAction = (eventType: EventType) => {
-    if (!selectedJob) return;
-    setModal({ open: true, event: eventType });
+    if (toolbarTargets.length === 0) return;
+    setModal({ open: true, event: eventType, targets: toolbarTargets });
   };
 
   const handleCtxAction = (eventType: EventType) => {
+    const targets = contextMenu?.targets ?? [];
     setCtxMenu(null);
-    setModal({ open: true, event: eventType });
+    if (targets.length === 0) return;
+    setModal({ open: true, event: eventType, targets });
   };
 
   const handleSendEvent = async (eventType: EventType) => {
-    if (!selectedJob) return;
-    await sendEvent(selectedJob, eventType);
-    showToast(`${eventType} sent to ${selectedJob}`, 'success');
+    const targets = modal.targets;
+    if (targets.length === 0) return;
+    const failed: Array<{ job: string; reason: string }> = [];
+    for (const job of targets) {
+      try {
+        await sendEvent(job, eventType);
+      } catch (e) {
+        failed.push({ job, reason: apiErrorMessage(e) });
+      }
+    }
+    const sent = targets.length - failed.length;
+    // Nothing went through: let the dialog show the server's reason and stay open.
+    if (sent === 0) throw new Error(failed[0].reason);
+    if (failed.length > 0) {
+      showToast(
+        `${eventType} sent to ${sent} of ${targets.length} jobs. Failed: `
+        + `${failed.slice(0, 3).map(f => f.job).join(', ')}${failed.length > 3 ? ', …' : ''} — ${failed[0].reason}`,
+        'error'
+      );
+    } else {
+      showToast(targets.length === 1 ? `${eventType} sent to ${targets[0]}` : `${eventType} sent to ${sent} jobs`, 'success');
+    }
     setTimeout(loadJobs, 600);
+  };
+
+  const toggleChecked = (jobName: string) => {
+    setChecked(prev => {
+      const next = new Set(prev);
+      next.has(jobName) ? next.delete(jobName) : next.add(jobName);
+      return next;
+    });
   };
 
   const handleRunAllBoxes = async () => {
@@ -333,20 +384,24 @@ const JobMonitor: React.FC = () => {
     }
   };
 
-  const applyFilters = () => {
-    setAppliedFilters({ name: filterName, status: filterStatus, machine: filterMachine });
+  const resetFilters = () => {
+    setNameInput('');
+    setFilters({ name: '', status: '', machine: '' });
   };
 
-  const resetFilters = () => {
-    setFilterName(''); setFilterStatus(''); setFilterMachine('');
-    setAppliedFilters({ name: '', status: '', machine: '' });
-  };
+  // Every machine named by a job, for the Machine dropdown -- picked from the
+  // estate itself so there is nothing to type or misspell.
+  const machineOptions = useMemo(
+    // The WCC API sends '—' for a job with no machine (BOX jobs); it is not a machine.
+    () => [...new Set(jobs.map(j => j.machine).filter(m => m && m !== '—'))].sort((a, b) => a.localeCompare(b)),
+    [jobs],
+  );
 
   // Filter + sort
   let filteredJobs = jobs.filter(j => {
-    if (appliedFilters.name    && !j.job_name.toLowerCase().includes(appliedFilters.name.toLowerCase())) return false;
-    if (appliedFilters.status  && j.status !== appliedFilters.status) return false;
-    if (appliedFilters.machine && !j.machine.toLowerCase().includes(appliedFilters.machine.toLowerCase())) return false;
+    if (filters.name    && !j.job_name.toLowerCase().includes(filters.name.toLowerCase())) return false;
+    if (filters.status  && j.status !== filters.status) return false;
+    if (filters.machine && j.machine !== filters.machine) return false;
     return true;
   });
 
@@ -357,6 +412,37 @@ const JobMonitor: React.FC = () => {
   });
 
   const treeRows = buildTree(filteredJobs, expandedBoxes);
+
+  // Suggestions for the Job Name box: capped, since an estate can hold
+  // hundreds of thousands of jobs and a datalist that big freezes the page.
+  const nameSuggestions = filteredJobs.slice(0, 200).map(j => j.job_name);
+
+  const shownNames = treeRows.map(r => r.job.job_name);
+  const allShownChecked = shownNames.length > 0 && shownNames.every(n => checked.has(n));
+  const someShownChecked = shownNames.some(n => checked.has(n));
+  const headerCheckRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (headerCheckRef.current) headerCheckRef.current.indeterminate = someShownChecked && !allShownChecked;
+  }, [someShownChecked, allShownChecked]);
+  const toggleAllShown = () => {
+    setChecked(prev => {
+      const next = new Set(prev);
+      if (allShownChecked) shownNames.forEach(n => next.delete(n));
+      else shownNames.forEach(n => next.add(n));
+      return next;
+    });
+  };
+
+  // Dry-run server + imported real history: starting jobs would write simulated
+  // runs into that history, so the server refuses and the UI greys it out.
+  const runsBlocked = isSimulationBlocked(dryRun, coverage);
+  const RUN_STARTING_IDS: EventType[] = ['STARTJOB', 'FORCE_STARTJOB'];
+  // Start and Force Start act on one job at a time. Sent to a set of jobs,
+  // STARTJOB silently drops any job whose upstream has not succeeded, and
+  // FORCE_STARTJOB ignores dependencies and runs them in no useful order.
+  // Starting the parent BOX is what runs a group in dependency order.
+  const multiRunHint = 'Start and Force Start work on one job. To run a group in dependency order, start its BOX.';
+  const blockedReason = 'Real run history is imported, so simulated runs are disabled to avoid mixing generated data with it';
 
   // Status summary
   const summary: Record<string, number> = {};
@@ -390,9 +476,14 @@ const JobMonitor: React.FC = () => {
             {action.id === 'JOB_ON_HOLD' && <div className="toolbar-sep" />}
             <button
               className="toolbar-btn"
-              disabled={!selectedJob}
+              disabled={toolbarTargets.length === 0
+                || (RUN_STARTING_IDS.includes(action.id) && (runsBlocked || toolbarTargets.length > 1))}
               onClick={() => handleToolbarAction(action.id)}
-              title={action.label}
+              title={RUN_STARTING_IDS.includes(action.id) && runsBlocked
+                ? blockedReason
+                : RUN_STARTING_IDS.includes(action.id) && toolbarTargets.length > 1
+                  ? multiRunHint
+                  : toolbarTargets.length > 1 ? `${action.label} (${toolbarTargets.length} jobs)` : action.label}
             >
               <span>{action.icon}</span>
               <span>{action.label}</span>
@@ -429,6 +520,15 @@ const JobMonitor: React.FC = () => {
           <button className="toolbar-btn" onClick={() => window.location.href = `/jobs/${encodeURIComponent(selectedJob)}`} title="Detail">
             ⬡ Detail
           </button>
+        )}
+        {checked.size > 0 && (
+          <>
+            <div className="toolbar-sep" />
+            <span className="selection-count">{checked.size} selected</span>
+            <button className="toolbar-btn" onClick={() => setChecked(new Set())} title="Untick every job">
+              ✕ Clear selection
+            </button>
+          </>
         )}
         {isAdmin && jobs.length > 0 && (
           <>
@@ -469,21 +569,24 @@ const JobMonitor: React.FC = () => {
       {/* Filter bar */}
       <div className="wcc-filter-bar">
         <span className="filter-label">Filter:</span>
-        <input className="wcc-input" style={{ width: 140 }} placeholder="Job Name"
-          value={filterName} onChange={e => setFilterName(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && applyFilters()} />
-        <select className="wcc-select" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+        <input className="wcc-input" style={{ width: 160 }} placeholder="Job Name" list="job-name-options"
+          value={nameInput} onChange={e => setNameInput(e.target.value)} />
+        <datalist id="job-name-options">
+          {nameSuggestions.map(n => <option key={n} value={n} />)}
+        </datalist>
+        <select className="wcc-select" value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value }))}>
           <option value="">— Status —</option>
           {['RUNNING','STARTING','ACTIVATED','SUCCESS','FAILURE','INACTIVE','ON_HOLD','ON_ICE','TERMINATED','QUE_WAIT']
             .filter(s => !(dryRunOnly && HOLD_ICE_STATUSES.includes(s))).map(s => (
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
-        <input className="wcc-input" style={{ width: 120 }} placeholder="Machine"
-          value={filterMachine} onChange={e => setFilterMachine(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && applyFilters()} />
-        <button className="filter-btn filter-btn-apply" onClick={applyFilters}>Apply</button>
-        <button className="filter-btn filter-btn-reset" onClick={resetFilters}>Reset</button>
+        <select className="wcc-select" value={filters.machine} onChange={e => setFilters(f => ({ ...f, machine: e.target.value }))}>
+          <option value="">— Machine —</option>
+          {machineOptions.map(m => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <button className="filter-btn filter-btn-reset" onClick={resetFilters}
+          disabled={!nameInput && !filters.status && !filters.machine}>Reset</button>
         <span style={{ marginLeft: 'auto', fontSize: 11, color: '#666' }}>
           {filteredJobs.length} job{filteredJobs.length !== 1 ? 's' : ''}
         </span>
@@ -496,7 +599,7 @@ const JobMonitor: React.FC = () => {
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([status, cnt]) => (
             <div key={status} className="status-bar-item"
-              onClick={() => { setFilterStatus(status); setAppliedFilters(f => ({ ...f, status })); }}>
+              onClick={() => setFilters(f => ({ ...f, status }))}>
               <span className="status-bar-dot" style={{ background: STATUS_COLORS[status] ?? '#CCC' }} />
               <span className="status-bar-count">{cnt}</span>
               <span className="status-bar-name">{status}</span>
@@ -515,6 +618,10 @@ const JobMonitor: React.FC = () => {
             <table className="wcc-table">
               <thead>
                 <tr>
+                  <th style={{ width: 24 }} onClick={e => e.stopPropagation()}>
+                    <input type="checkbox" ref={headerCheckRef} checked={allShownChecked}
+                      onChange={toggleAllShown} title="Tick every job shown" />
+                  </th>
                   <SortTh col="job_name" label="Job Name" />
                   <SortTh col="job_type" label="Type" />
                   {!hideStatusColumn && <SortTh col="status" label="Status" />}
@@ -541,6 +648,10 @@ const JobMonitor: React.FC = () => {
                     onDoubleClick={() => handleRowDblClick(job.job_name)}
                     onContextMenu={e => handleContextMenu(e, job.job_name)}
                   >
+                    <td onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+                      <input type="checkbox" checked={checked.has(job.job_name)}
+                        onChange={() => toggleChecked(job.job_name)} aria-label={`Select ${job.job_name}`} />
+                    </td>
                     <td style={{ paddingLeft: depth > 0 ? 0 : 6 }}>
                       <div style={{ display: 'flex', alignItems: 'center' }}>
                         {depth > 0 && (
@@ -589,8 +700,22 @@ const JobMonitor: React.FC = () => {
       {contextMenu && (
         <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}
           onClick={e => e.stopPropagation()}>
-          <div className="context-menu-item" onClick={() => handleCtxAction('STARTJOB')}>▶ Start Job</div>
-          <div className="context-menu-item" onClick={() => handleCtxAction('FORCE_STARTJOB')}>▶▶ Force Start</div>
+          {contextMenu.targets.length > 1 && (
+            <div className="context-menu-item disabled">{contextMenu.targets.length} jobs selected</div>
+          )}
+          {(() => {
+            const multi = contextMenu.targets.length > 1;
+            const off = runsBlocked || multi;
+            const why = runsBlocked ? blockedReason : multi ? multiRunHint : undefined;
+            return (
+              <>
+                <div className={`context-menu-item${off ? ' disabled' : ''}`} title={why}
+                  onClick={() => !off && handleCtxAction('STARTJOB')}>▶ Start Job</div>
+                <div className={`context-menu-item${off ? ' disabled' : ''}`} title={why}
+                  onClick={() => !off && handleCtxAction('FORCE_STARTJOB')}>▶▶ Force Start</div>
+              </>
+            );
+          })()}
           <div className="context-menu-sep" />
           <div className="context-menu-item danger" onClick={() => handleCtxAction('KILLJOB')}>■ Kill Job</div>
           {!dryRunOnly && (
@@ -610,11 +735,11 @@ const JobMonitor: React.FC = () => {
       )}
 
       {/* Send Event Modal */}
-      {modal.open && selectedJob && (
+      {modal.open && modal.targets.length > 0 && (
         <SendEventModal
-          jobName={selectedJob}
+          jobNames={modal.targets}
           initialEvent={modal.event}
-          onClose={() => setModal({ open: false })}
+          onClose={() => setModal({ open: false, targets: [] })}
           onSubmit={handleSendEvent}
         />
       )}

@@ -114,9 +114,9 @@ def sendevent(
     daemon will pick it up on its next poll tick and drive the job state
     machine accordingly.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys sendevent -E STARTJOB -J extract_sales
         $ autosys sendevent -E SET_GLOBAL -G RUN_DATE -v 20260625
         $ autosys sendevent -E CHANGE_STATUS -J nightly_cleanup -s INACTIVE

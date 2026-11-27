@@ -71,9 +71,9 @@ def monbro(name_pattern: str, poll_frequency: int | None, query: bool) -> None:
     """
     Run a monitor or report (browser) by name, or print its JIL definition.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys monbro -N file_watch_1
         $ autosys monbro -N ALL -q
         $ autosys monbro -N cpu_check -P 10

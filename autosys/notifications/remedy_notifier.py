@@ -64,11 +64,11 @@ class RemedyNotifier:
             )
             if ok:
                 logger.debug(
-                    "RemedyNotifier: ticket created for %r", alarm.alarm_id[:8],
+                    "RemedyNotifier: ticket created for {!r}", alarm.alarm_id[:8],
                 )
             return ok
         except Exception as exc:
-            logger.warning("RemedyNotifier: error for %r: %s", alarm.alarm_id[:8], exc)
+            logger.warning("RemedyNotifier: error for {!r}: {}", alarm.alarm_id[:8], exc)
             return False
 
     @staticmethod
@@ -106,8 +106,8 @@ def _default_remedy_post(url: str, payload: dict, headers: dict) -> bool:
         with urlopen_http(req, timeout=15) as resp:
             return 200 <= resp.status < 300
     except urllib.error.HTTPError as exc:
-        logger.debug("Remedy POST %s → %d", url, exc.code)
+        logger.debug("Remedy POST {} → {}", url, exc.code)
         return False
     except Exception as exc:
-        logger.debug("Remedy POST %s → error: %s", url, exc)
+        logger.debug("Remedy POST {} → error: {}", url, exc)
         return False

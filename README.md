@@ -183,15 +183,15 @@ autosys-clone/
 │   │
 │   ├── cli/                         # Click CLI
 │   │   ├── main.py                  # Root `autosys` group
-│   │   ├── jil_cmd.py               # `autosys jil import/export/validate/show`
-│   │   ├── autorep_cmd.py           # `autosys autorep -j/-J/-q`
-│   │   ├── sendevent_cmd.py         # `autosys sendevent -E -J`
-│   │   ├── scheduler_cmd.py         # `autosys scheduler serve/start/stop`
-│   │   ├── agent_cmd.py             # `autosys agent serve/jobs/tail`
-│   │   ├── machine_cmd.py           # `autosys machine register/list/check`
+│   │   ├── jil_cmd.py               # `autosys jil import/import-dir/export/validate`
+│   │   ├── autorep_cmd.py           # `autosys autorep -J/-M/-G/-q`
+│   │   ├── sendevent_cmd.py         # `autosys sendevent -E -J -G -v`
+│   │   ├── scheduler_cmd.py         # `autosys scheduler serve/start/run-once/status/wcc`
+│   │   ├── agent_cmd.py             # `autosys agent serve/start/run-once`
+│   │   ├── machine_cmd.py           # `autosys machine register/list/check/unregister`
 │   │   ├── box_cmd.py               # `autosys box status/tree`
 │   │   ├── analyze_cmd.py           # `autosys analyze` + `autosys migration-report`
-│   │   └── autocal_cmd.py           # `autosys calendar create/list/import`
+│   │   └── autocal_cmd.py           # `autosys autocal create/add/list/show/import/export`
 │   │
 │   ├── app_server/                  # FastAPI REST API (SSA)
 │   │   ├── main.py                  # FastAPI app factory + lifespan
@@ -200,11 +200,11 @@ autosys-clone/
 │   │   ├── schemas.py               # Pydantic request/response schemas
 │   │   └── routers/
 │   │       ├── jobs.py              # GET/POST /jobs, /jobs/{name}/sendevent
-│   │       ├── events.py            # GET /events, POST /events
-│   │       ├── runs.py              # GET /runs, /runs/{id}/output
-│   │       ├── machines.py          # GET/POST /machines
+│   │       ├── events.py            # GET /events, GET /events/history
+│   │       ├── runs.py              # GET /runs, /runs/{id}, /runs/{id}/output
+│   │       ├── machines.py          # /machines CRUD + heartbeat
 │   │       ├── alarms.py            # GET/POST /alarms
-│   │       ├── assessment.py        # GET /assessment/migration-report
+│   │       ├── assessment.py        # /assessment/report, /migration-report, box trace
 │   │       ├── globals.py           # Global variables CRUD
 │   │       └── metrics.py           # Prometheus metrics
 │   │
@@ -228,12 +228,32 @@ autosys-clone/
 │   └── vite.config.ts
 │
 ├── jil_files/                       # 54 sample JIL files (297 jobs, financial domain)
+├── run_history_files/               # Sample run-history exports + a synthetic-history generator
 ├── examples/                        # Minimal runnable JIL examples
 ├── config/calendars/                # Calendar definitions (us_holidays.cal)
 ├── docs/                            # Architecture and migration guides
+├── explain/                         # Self-contained browser tour of the codebase (see below)
+├── deploy/postgres/                 # PostgreSQL image used by docker-compose and the bundled image
+├── scripts/                         # Helper scripts (history export, JIL stress generator, vuln scan)
+├── static-analysis/, reports/       # Security-scan results and their dashboards
 ├── tests/                           # pytest suite (1072 tests)
-└── pyproject.toml
+├── Dockerfile, docker-compose*.yml  # Container build and run (see Docker below)
+├── pyproject.toml                   # Package metadata and dependency pins (what `pip install` reads)
+└── uv.lock                          # Lock file read only by the OSV-Scanner / Trivy dependency scans
 ```
+
+Notes on the folders above that are not part of the simulator itself:
+
+- **`explain/`** is a static learning site ("AutoSys Clone Documentation"):
+  open `explain/index.html` in a browser for a guided tour of how the
+  codebase fits together. `explain/generate_docs.py` rebuilds its data from
+  the source tree. Nothing in the simulator, the tests or the Docker image
+  depends on it, so it is safe to ignore.
+- **`deploy/postgres/`** is **not** optional: `docker-compose.yml` and CI
+  build the PostgreSQL image from it.
+- **`uv.lock`** is not used to install anything. Install with `pip` from
+  `pyproject.toml` (see [Install](#install)). The lock file exists so
+  OSV-Scanner and Trivy have an exact dependency list to scan in CI.
 
 ---
 
@@ -241,7 +261,8 @@ autosys-clone/
 
 ### Prerequisites
 
-- Python 3.10 or later
+- Python **3.10 – 3.13**, enforced by `requires-python` in `pyproject.toml` (the pinned
+  `pydantic` 2.11 has no wheels for 3.14; the Docker image and CI use 3.12)
 - Node.js 18+ (for WCC frontend only)
 - No external services required — pure SQLite, no Docker needed
 
@@ -255,14 +276,17 @@ cd autosys-clone
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 
-# Install the package in editable mode
-pip install -e .
+# Install the package in editable mode.
+# Add the [dev] extra if you want to run the tests -- pytest is not a runtime dependency.
+pip install -e ".[dev]"
 
 # (Optional) Install frontend dependencies
 cd wcc-frontend && npm install && cd ..
 ```
 
 ### Run the tests
+
+Needs the `[dev]` extra from the install step (`pip install -e ".[dev]"`).
 
 ```bash
 pytest tests/                       # all 1072 tests
@@ -302,13 +326,12 @@ npx vite --port 5173
 
 ```bash
 # Import all sample JIL files (297 jobs across 50 boxes)
+autosys jil import-dir jil_files
+# ... or one file at a time:
 autosys jil import jil_files/01_market_data_ingest.jil
-autosys jil import jil_files/02_reference_data_sync.jil
-# ... or import all at once:
-for f in jil_files/*.jil; do autosys jil import "$f"; done
 
 # See what was imported
-autosys autorep -J all              # list all jobs
+autosys autorep -J %                # list all jobs (% matches any characters)
 autosys box tree mkt_data_ingest_box  # view box hierarchy
 
 # Generate the migration complexity report
@@ -325,8 +348,11 @@ autosys migration-report --cycles 20 --export migration.csv
 # Start a specific job
 autosys sendevent -E STARTJOB -J check_source_ready
 
-# Start the scheduler daemon (processes events from the queue)
-autosys scheduler start
+# Start the scheduler daemon (processes events from the queue).
+# --dry-run completes jobs instantly without running any script; without it the
+# scheduler runs real commands and refuses to start unless
+# AUTOSYS_ALLOW_REAL_EXECUTION=true (see Configuration Reference).
+autosys scheduler start --dry-run
 
 # Watch the box progress
 autosys box status demo_etl_box
@@ -334,18 +360,31 @@ autosys box status demo_etl_box
 
 ### Start a System Agent (for real subprocess execution)
 
+> [!WARNING]
+> Real execution runs each job's `command:` on this machine. It is **off
+> unless you opt in** with `AUTOSYS_ALLOW_REAL_EXECUTION=true`; set it in every
+> terminal below that starts the agent or the scheduler. Only do this with JIL
+> you trust.
+
 ```bash
-# Terminal 1 — start an agent on the default port
-autosys agent serve --port 7520 --name local-agent
+export AUTOSYS_ALLOW_REAL_EXECUTION=true
+
+# Terminal 1 — start an agent for the machine name `local-agent`
+autosys agent serve --machine local-agent --port 7520
 
 # Terminal 2 — register the agent with the scheduler
-autosys machine register local-agent localhost 7520
+autosys machine register local-agent --host localhost --port 7520
 
-# Terminal 3 — trigger a job
+# Terminal 3 — run the scheduler (it dispatches queued events to the agent)
+autosys scheduler start
+
+# Terminal 4 — trigger a job and follow it
 autosys sendevent -E STARTJOB -J check_source_ready
-autosys agent jobs              # see running jobs
-autosys agent tail check_source_ready   # tail output
+autosys machine check local-agent          # agent health and running jobs
+autosys jobs tail check_source_ready       # output of the most recent run
 ```
+
+The job's `machine:` attribute must be `local-agent` for it to run on this agent.
 
 ### PostgreSQL Setup
 
@@ -372,64 +411,43 @@ export AUTOSYS_DB_URL="postgresql://user:pass@localhost:5432/autosys"
 pytest tests/ -m postgresql
 ```
 
-### Image variants: full vs dry-run only
-
-The `runtime` target takes a `DRY_RUN_ONLY` build arg:
-
-```bash
-# Full (default)
-docker build --target runtime -t autosys-clone:full .
-
-# Dry-run only: same sim, WCC, UI, dependency graph and assessment/complexity
-# endpoints, but the real-execution code (autosys/agent dispatch, runners,
-# server) is deleted from the image. `--dry-run` is the only mode.
-docker build --target runtime --build-arg DRY_RUN_ONLY=true -t autosys-clone:dryrun .
-```
-
-### Docker Compose (recommended — matches how this ships)
-
-> [!WARNING]
-> **A bare `docker build .` with no `--target` silently builds the wrong
-> thing.** The `Dockerfile` has two named stages — `runtime` (the full
-> app: API + WCC + database access) and `nginx-runtime` (static frontend
-> only, no backend at all) — and `nginx-runtime` is the *last* stage in the
-> file, so an untargeted build produces a container that serves the UI but
-> has nothing behind it to talk to. Every compose file below passes
-> `target:` explicitly and sidesteps this; only hits you if you experiment
-> with `docker build` directly instead of compose.
-
-> [!NOTE]
-> **The `runtime` image runs as a non-root user (UID 1001).** Every process
-> in it, the bundled PostgreSQL included, runs as that user. A Docker
-> volume created by an older image, when the container still ran as root,
-> is owned by a different user: the bundle refuses to start on it, and
-> compose services can't write to it. Recreate the volume (`docker compose down -v`, or `docker volume rm
-> <name>`), or `chown -R 1001:1001` its contents once.
+### Docker (recommended — matches how this ships)
 
 ```bash
 cp .env.example .env
-# Edit .env: set AUTOSYS_JWT_SECRET to a real secret, and the AUTOSYS_OIDC_*/
+# Edit .env: set AUTOSYS_JWT_SECRET to a real secret, and the AUTOSYS_OIDC_* /
 # AUTOSYS_PUBLIC_URL settings to the Cognito pool Shinro itself signs into.
-# See .env.example's own comments for the exact format.
+# .env.example explains each value.
 
-docker compose build
-docker compose up -d
+docker compose up -d --build
 #   → WCC dashboard: http://localhost:8080  (sign in through Cognito)
 #   → REST API:      http://localhost:9000
 ```
 
-Two variants exist:
-- `docker-compose.yml` — builds from this source tree. Use this for local dev.
-- `docker-compose.dist.yml` — pulls a pre-built image from the registry (`docker compose -f docker-compose.dist.yml pull && up -d`). No source tree needed.
+| Compose file | Use it for |
+|---|---|
+| `docker-compose.yml` | Build from this source tree (local development) |
+| `docker-compose.dist.yml` | Pull the pre-built image from the registry — no source tree needed (`docker compose -f docker-compose.dist.yml up -d`) |
+| `docker-compose.shinro.yml` | Optional overlay, not standalone: also joins Shinro's Docker network. See [below](#running-alongside-shinro-client-deployment) |
 
-Both need the same `.env` (`AUTOSYS_JWT_SECRET` plus the `AUTOSYS_OIDC_*`/
-`AUTOSYS_PUBLIC_URL` settings) — the `api` container refuses to start
-without them, regardless of which file you use.
+All of them need the same `.env`; the `api` container refuses to start without it.
 
-A fourth file, `docker-compose.shinro.yml`, is an optional override (not a
-standalone variant) — layer it on top of `docker-compose.yml` to join
-Shinro's Docker network. See [Running alongside Shinro](#running-alongside-shinro-client-deployment)
-below.
+**Building the image yourself:** always pass `--target runtime`.
+
+```bash
+docker build --target runtime -t autosys-clone:full .                                  # full
+docker build --target runtime --build-arg DRY_RUN_ONLY=true -t autosys-clone:dryrun .  # dry-run only
+```
+
+- A bare `docker build .` builds the *last* stage, `nginx-runtime` (the UI
+  with no backend), so the container starts but has nothing behind it. The
+  compose files set `target:` for you; this only matters for direct builds.
+- `DRY_RUN_ONLY=true` deletes the real-execution code from the image, so
+  `--dry-run` is the only mode. Everything else (WCC, UI, assessment) is the same.
+- The image runs as a non-root user (UID 1001). A volume created by an older,
+  root-running image is owned by someone else and the container will refuse
+  to start on it. Recreate it (`docker compose down -v`) or run
+  `chown -R 1001:1001` on its contents once.
 
 #### Running alongside Shinro (client deployment)
 
@@ -461,8 +479,9 @@ The **JIL (Job Information Language)** parser reads AutoSys job definition files
 ```bash
 autosys jil import jil_files/01_market_data_ingest.jil    # import one file
 autosys jil validate jil_files/03_trade_booking.jil       # validate without importing
+autosys jil import-dir jil_files                         # import every *.jil under a folder
 autosys jil export --all                                  # export all jobs as JIL text
-autosys jil show extract_sales                            # show one job definition
+autosys jil export extract_sales                          # export one job definition
 ```
 
 ### Event-Driven Scheduler (EPS)
@@ -499,30 +518,58 @@ FastAPI application server exposing:
 |----------|--------|-------------|
 | `/api/v1/jobs` | GET | List all jobs (with filtering) |
 | `/api/v1/jobs/{name}` | GET | Job detail with runs + children |
-| `/api/v1/jobs/{name}/sendevent` | POST | Send an event to a job |
-| `/api/v1/events` | GET/POST | List / enqueue events |
+| `/api/v1/jobs/{name}/sendevent` | POST | Send an event to a job (`409` for `STARTJOB`/`FORCE_STARTJOB` on a dry-run server once real history is imported) |
+| `/api/v1/events` | GET | List pending events |
+| `/api/v1/events/history` | GET | List processed events |
 | `/api/v1/runs` | GET | Run history (optional `?job=` filter) |
+| `/api/v1/runs/{run_id}` | GET | One run |
+| `/api/v1/runs/{run_id}/output` | GET | Captured output lines of a run |
 | `/api/v1/alarms` | GET/POST | List / raise alarms |
 | `/api/v1/alarms/{id}/resolve` | POST | Resolve an alarm |
 | `/api/v1/machines` | GET/POST | List / register machines |
-| `/api/v1/globals` | GET/POST | Global variable CRUD |
+| `/api/v1/machines/{name}` | GET/DELETE | Show / unregister a machine |
+| `/api/v1/machines/{name}/heartbeat` | POST | Ping a machine's agent |
+| `/api/v1/globals` | GET | List global variables |
+| `/api/v1/globals/{name}` | GET/PUT/DELETE | Read / set / delete a global variable |
+| `/api/v1/jil/validate` | POST | Parse and validate JIL without importing |
+| `/api/v1/jil/import` | POST | Import JIL |
+| `/api/v1/history/import` | POST | Import real run history |
+| `/api/v1/history/coverage` | GET | How much of the estate has real run history |
+| `/api/v1/estate` | DELETE | Clear every imported job (admin) |
 | `/api/v1/assessment/report` | GET | Complexity report incl. migration signals; auto-simulates risk for jobs with no history |
 | `/api/v1/assessment/migration-report` | GET | Same, plus CSV; always simulates and blocks until done |
+| `/api/v1/assessment/boxes/{box}/trace` | POST | Trace a box's execution path |
+| `/api/v1/auth/login`, `/callback`, `/logout`, `/me` | GET/POST | Cognito sign-in flow and current user |
+| `/api/v1/settings/execution-mode` | GET | Whether this server is dry-run only |
+| `/api/v1/ha/status` | GET | High-availability / tie-breaker state |
 | `/api/v1/ws/events` | WS | WebSocket live event stream |
-| `/health` | GET | Health check |
-| `/metrics` | GET | Prometheus metrics |
+| `/health`, `/health/live`, `/health/ready` | GET | Health checks (process alive / database ready) |
+| `/api/v1/metrics` | GET | Prometheus metrics |
 
 ### WCC Dashboard (React Frontend)
 
 The Workload Control Centre is a React + TypeScript single-page app (`wcc-frontend/`) that provides:
 
-- **Job Grid** — sortable, filterable table of all jobs with live status updates
+- **Job Grid** — sortable table of all jobs with live status updates. Filters apply as you
+  type or pick (job name, status, and a machine dropdown built from the estate); there is no
+  Apply button. Tick the checkbox on any rows (or the header box for every row shown) and
+  Kill, Hold, Off Hold, On Ice or Off Ice is sent to all of them. Start Job and Force Start
+  work on one job at a time: a started job whose upstream has not succeeded is silently
+  skipped, so to run a group in dependency order, start its BOX.
 - **Job Detail** — definition, run history, children (for BOX jobs)
 - **Box Graph** — D3.js force-directed dependency graph
-- **Alarm Console** — active/cleared alarm list
+- **Alarm Console** — active/cleared alarm list; **Clear** needs the `operator` or `admin` role
 - **Live Updates** — SSE (Server-Sent Events) polling every 2 seconds
 
 The WCC backend (`autosys/wcc/app.py`) serves a JSON API + SSE stream consumed by the React frontend.
+
+**Real history and simulated runs never mix.** Once real run history has been imported
+(`autosys history import`, or *Import Run History* in the dashboard), a server running with
+`--dry-run` refuses `STARTJOB` and `FORCE_STARTJOB` with `409 Conflict`, the dashboard greys
+those actions out (and *Run All Boxes*), and the scheduler stops recording simulated run rows
+for time-triggered jobs. Kill, hold and ice events still work. The reverse also holds: history
+cannot be imported while simulated runs exist. To switch, run `autosys estate clear --yes` and
+re-import the JIL. A server running real execution (no `--dry-run`) is not affected.
 
 ### Alarms & Notifications
 
@@ -1042,7 +1089,7 @@ The `variable_sub.py` module is called from the dispatch path (both local and
 remote) to expand `%%DATE%%` and `%%GLOBAL_VAR%%` references in the `command:`
 string immediately before the subprocess is forked. Global variable values are
 read from the DB at dispatch time (not at JIL import time), so updating a
-global variable via `autosys sendevent -E SET_GLOBAL -J VAR_NAME -A "new_value"`
+global variable via `autosys sendevent -E SET_GLOBAL -G VAR_NAME -v "new_value"`
 affects jobs dispatched after the update.
 
 ### Tests (68 tests)
@@ -1150,7 +1197,7 @@ will silently block the job).
 autosys sendevent -E STARTJOB -J my_job
 autosys sendevent -E KILLJOB  -J my_job
 autosys sendevent -E JOB_ON_HOLD -J my_job
-autosys sendevent -E SET_GLOBAL -J MY_VAR -A "new_value"
+autosys sendevent -E SET_GLOBAL -G MY_VAR -v "new_value"
 ```
 
 ### Tests (112 tests)
@@ -1195,14 +1242,15 @@ else:
     → RemoteDispatch.dispatch(session, job, machine_row)
 ```
 
-#### `autosys agent jobs` and `autosys agent tail`
+#### `autosys jobs tail` and `autosys machine check`
 
 ```bash
-autosys agent jobs           # list currently running jobs
-autosys agent tail my_job    # tail the stdout of the most recent run of my_job
+autosys jobs tail my_job            # stdout/stderr of the most recent run of my_job
+autosys jobs tail my_job -n 50      # only the last 50 lines
+autosys machine check local-agent   # agent health and the jobs it is running
 ```
 
-`tail` reads from `job_output` table and follows new lines as they are appended.
+`jobs tail` reads from the `job_output` table.
 
 ### Tests (60 tests)
 
@@ -1399,24 +1447,28 @@ the database directly.
 #### FastAPI application (`autosys/app_server/`)
 
 ```
-GET    /api/jobs                    # list all jobs with current status
-GET    /api/jobs/{name}             # single job detail
-POST   /api/jobs/{name}/sendevent   # enqueue an event (STARTJOB, KILLJOB, …)
-GET    /api/runs?job={name}&limit=N # run history for a job
-GET    /api/runs/{run_id}/output    # stdout lines for a run
-GET    /api/machines                # list registered machines with status
-POST   /api/machines                # register a machine
-GET    /api/alarms?resolved=false   # active alarms
-POST   /api/alarms/{id}/resolve     # acknowledge an alarm
-GET    /api/globals                 # list global variables
-PUT    /api/globals/{name}          # set a global variable
-GET    /health                      # liveness probe
+GET    /api/v1/jobs                     # list all jobs with current status
+GET    /api/v1/jobs/{name}              # single job detail
+POST   /api/v1/jobs/{name}/sendevent    # enqueue an event (STARTJOB, KILLJOB, …)
+GET    /api/v1/runs?job={name}&limit=N  # run history for a job
+GET    /api/v1/runs/{run_id}/output     # stdout lines for a run
+GET    /api/v1/machines                 # list registered machines with status
+POST   /api/v1/machines                 # register a machine
+GET    /api/v1/alarms?resolved=false    # active alarms
+POST   /api/v1/alarms/{id}/resolve      # acknowledge an alarm
+GET    /api/v1/globals                  # list global variables
+PUT    /api/v1/globals/{name}           # set a global variable
+GET    /health                          # liveness probe
 ```
+
+The full, current route list is in the table under
+[REST API (SSA)](#rest-api-ssa); `/docs` on a running server is the
+authoritative version.
 
 #### WebSocket live feed
 
 ```
-WS /api/ws/events     # streams Job status change events as JSON
+WS /api/v1/ws/events  # streams Job status change events as JSON
 ```
 
 The event processor publishes a `{job_name, old_status, new_status, ts}`
@@ -1437,18 +1489,18 @@ sign in through the same Cognito pool Shinro itself uses:
   mapped to `viewer` (GET only), `operator` (can enqueue events, import JIL/history),
   `admin` (everything, including clearing the estate)
 
-#### `autosys scheduler start` CLI
+#### `autosys scheduler serve` CLI
 
 ```bash
-autosys scheduler start --port 9000     # starts uvicorn + EPS loop
-autosys scheduler status                # check if daemon is running
-autosys scheduler stop                  # send SIGTERM to daemon
+autosys scheduler serve --port 9000 --dry-run   # starts uvicorn + the EPS loop together
+autosys scheduler start --dry-run               # the EPS loop alone, in the foreground (Ctrl+C stops it)
+autosys scheduler status                        # summary of the scheduler's current state
 ```
 
 ### How components wire together in Phase 8
 
 ```
-CLI ──POST /api/jobs/extract_sales/sendevent──► App Server
+CLI ──POST /api/v1/jobs/extract_sales/sendevent──► App Server
                                                     │
                                           EventRepository.enqueue()
                                                     │
@@ -1469,7 +1521,7 @@ CLI ──POST /api/jobs/extract_sales/sendevent──► App Server
 - WebSocket receives status-change events in real time
 - JWT login/logout flow
 - Authorisation rules (viewer cannot POST sendevent)
-- `autosys scheduler start` boots the server and EPS loop
+- `autosys scheduler serve` boots the server and EPS loop
 
 ---
 
@@ -1621,16 +1673,17 @@ if run_cal and today not in run_cal: return  # skip — not in run calendar
 #### Calendar CLI
 
 ```bash
-autosys cal import us_holidays.jil
-autosys cal list
-autosys cal show us_holidays
-autosys cal check us_holidays 2024-07-04   # → "excluded"
+autosys autocal import config/calendars/us_holidays.cal --name us_holidays
+autosys autocal list
+autosys autocal show us_holidays
+autosys autocal export us_holidays -o us_holidays.cal
 ```
 
-#### `jil export --with-calendars`
+#### Moving calendars between instances
 
-Exports jobs AND their referenced calendar definitions into a single JIL file
-that can be imported on another AutoSys instance.
+`jil export` writes job definitions only. Export a calendar separately with
+`autosys autocal export <name> -o <file>.cal` and load it on the other
+instance with `autosys autocal import <file>.cal`.
 
 ### Tests (planned ~30 tests)
 
@@ -1657,7 +1710,7 @@ workflow, add PostgreSQL support, and harden for production use.
 2. Import `examples/demo_etl.jil` via the REST API
 3. Register two machine definitions (`etl-server-01`, `etl-server-02`) pointing
    to local agent servers started in test fixtures
-4. Fire `STARTJOB demo_etl_box` via `POST /api/jobs/demo_etl_box/sendevent`
+4. Fire `STARTJOB demo_etl_box` via `POST /api/v1/jobs/demo_etl_box/sendevent`
 5. Poll the WebSocket feed until `demo_etl_box` reaches `SUCCESS`
 6. Assert the dependency chain ran in the correct order:
    - `check_source_ready` started first (no condition)
@@ -1689,7 +1742,7 @@ All schema definitions, queries, and repositories are already DB-agnostic
   backoff (up to `n_retrys` times, matching the JIL `n_retrys:` attribute)
 - **Structured logging**: `loguru` output formatted as JSON for ingestion by
   Datadog / Splunk / ELK
-- **Metrics endpoint**: `GET /metrics` returns Prometheus-format counters:
+- **Metrics endpoint**: `GET /api/v1/metrics` returns Prometheus-format counters:
   jobs dispatched, events processed, agent heartbeat failures, alarm count
 - **Health checks**: `/health/live` (process alive) and `/health/ready`
   (DB connection valid, event queue draining)
@@ -1857,18 +1910,27 @@ Value condition:
 autosys jil import <file>             # import jobs and machines from JIL
 autosys jil import <file> --dry-run   # validate without writing to DB
 autosys jil import <file> --quiet     # suppress per-job output
-autosys jil export                    # export all jobs to stdout as JIL
-autosys jil export --job <name>       # export one job
+autosys jil import <file> --strict    # fail on the first malformed stanza
+autosys jil import-dir <folder>       # import every *.jil under a folder (--pattern, --exclude, --report)
+autosys jil export <job_name>         # one job as JIL text
+autosys jil export --all              # every job (--op insert|update|override)
 autosys jil validate <file>           # parse and validate without DB
 ```
+
+`import-dir` never aborts on bad content: each stanza is archived and ends as
+loaded, quarantined or duplicate. Run `autosys jil import-dir --help` for the
+re-run and `--replace-estate` rules.
 
 ### `autosys autorep`
 
 ```bash
-autosys autorep -j <job_name>         # single job status
-autosys autorep -J <box_name>         # box + all children
-autosys autorep -q <pattern>          # jobs matching glob pattern
-autosys autorep -s RUNNING            # all jobs in a given status
+autosys autorep -J <job_name>         # single job status
+autosys autorep -J <box_name>         # box + all children (-L 0 for the box only)
+autosys autorep -J '%risk%'           # jobs matching a SQL LIKE pattern (% = any characters)
+autosys autorep -J <job> -q           # the job's JIL definition (-w for long-form conditions)
+autosys autorep -J <job> -d           # detail: events of the most recent run (-R to pick a run)
+autosys autorep -M ALL                # machines
+autosys autorep -G ALL                # global variables
 ```
 
 ### `autosys sendevent`
@@ -1882,8 +1944,11 @@ autosys sendevent -E JOB_OFF_HOLD   -J <job>
 autosys sendevent -E JOB_ON_ICE     -J <job>
 autosys sendevent -E JOB_OFF_ICE    -J <job>
 autosys sendevent -E CHANGE_STATUS  -J <job> -s <status>
-autosys sendevent -E SET_GLOBAL     -J <var_name> -A "<value>"
+autosys sendevent -E SET_GLOBAL     -G <var_name> -v "<value>"
+autosys sendevent -E MACH_OFFLINE   -N <machine>
 ```
+
+`autosys sendevent --help` lists every event type.
 
 ### `autosys box`
 
@@ -1896,27 +1961,55 @@ autosys box tree   <box_name> -d 5    # limit tree depth
 ### `autosys machine`
 
 ```bash
-autosys machine register <name> <host> <port>
+autosys machine register <name> --host <host> --port <port>
 autosys machine list
 autosys machine check <name>          # send heartbeat, print UP or DOWN
+autosys machine unregister <name> --yes
 ```
 
 ### `autosys agent`
 
 ```bash
-autosys agent serve                   # start TCP agent server on port 7520
-autosys agent serve --port 7521 --name my-agent
-autosys agent jobs                    # list jobs running on this agent
-autosys agent tail <job_name>         # tail stdout of the most recent run
+autosys agent serve --machine <name>                # TCP agent server (--host, --port; default 7520)
+autosys agent start                                 # event processor with real subprocess dispatch
+autosys agent run-once                              # process pending events once, then exit
 ```
+
+`agent` commands and `scheduler start` without `--dry-run` run real commands:
+they need `AUTOSYS_ALLOW_REAL_EXECUTION=true`.
 
 ### `autosys scheduler`
 
 ```bash
-autosys scheduler start               # start the EPS daemon + SSA
-autosys scheduler start --port 9000
-autosys scheduler status
-autosys scheduler stop
+autosys scheduler serve --port 9000 [--dry-run]   # event processor + REST API
+autosys scheduler start [--dry-run]               # event processor only, in the foreground
+autosys scheduler run-once                        # process pending events once, then exit
+autosys scheduler status                          # summary of the scheduler's state
+autosys scheduler wcc --port 8080                 # the WCC dashboard backend
+```
+
+There is no `scheduler stop`: stop a foreground scheduler with Ctrl+C, or stop its container.
+
+### `autosys jobs`, `estate`, `history`, `autocal`
+
+```bash
+autosys jobs history <job> -n 10                  # last runs of a job
+autosys jobs tail <job> [-r <run_id>] [-n 50]     # captured output of a run
+autosys estate clear --yes                        # delete every imported job (without --yes: report only)
+autosys history import <file> [--timezone UTC] [--on-conflict skip|replace]
+autosys history coverage                          # how much of the estate has real run history
+autosys autocal list|show|create|add|remove|delete|import|export
+```
+
+### Operations and diagnostics
+
+```bash
+autosys autoping -m <machine>                     # server <-> agent connectivity check
+autosys chase                                     # find STARTING/RUNNING jobs whose process is gone
+autosys archive_events --older-than-days 30 [--dry-run]   # purge old processed events
+autosys dbstatistics                              # row counts per table
+autosys job_depends -J <job>                      # upstream and downstream dependency chain
+autosys analyze / migration-report                # migration assessment (see above)
 ```
 
 ---
@@ -1936,6 +2029,7 @@ All configuration is via environment variables (12-factor app style).
 | `AUTOSYS_SSA_PORT` | `9000` | Port for the App Server REST API |
 | `AUTOSYS_WCC_PORT` | `8080` | Port for the WCC web dashboard |
 | `AUTOSYS_POLL_INTERVAL` | `1.0` | EPS tick interval in seconds |
+| `AUTOSYS_ALLOW_REAL_EXECUTION` | *(unset = refused)* | Safety gate for running real commands. Must be exactly `true` (case-insensitive) before anything is executed: `scheduler start` / `scheduler serve` without `--dry-run`, `agent start`, `agent run-once` and `agent serve` all refuse otherwise. Imported JIL commands run against real machines, so there is deliberately no default. A dry-run-only image build ignores it: execution is never possible there. |
 | `AUTOSYS_AUTH_ENABLED` | `true` | Real auth is on by default. `autosys scheduler serve` refuses to start with it off — see [Quick Start](#quick-start) |
 | `WCC_CORS_ORIGINS` | *(unset)* | Comma-separated origins allowed to call the WCC API cross-origin. Unset means no CORS at all, which is correct for every layout this repo ships (nginx or the Vite dev proxy keep the browser same-origin). |
 | `AUTOSYS_JWT_SECRET` | — (required) | Secret key signing this app's own session and OIDC-state cookies. Must be set, and must not be the well-known placeholder value `dev-secret-change-in-production` — `serve` checks for and rejects that exact string. Never shared with another service. |

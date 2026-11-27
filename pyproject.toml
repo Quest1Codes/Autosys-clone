@@ -10,7 +10,7 @@ name = "autosys-clone"
 version = "0.1.0"
 description = "A deep clone of CA Workload Automation AE (AutoSys) for learning its internals"
 readme = "README.md"
-requires-python = ">= 3.10"
+requires-python = ">= 3.10, < 3.14"
 dependencies = [
     # Data validation & serialisation
     # Pinned exactly to match shinro/apps/api's pin (A1: one CVE report for

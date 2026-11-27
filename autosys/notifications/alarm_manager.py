@@ -118,7 +118,7 @@ class AlarmManager:
 
         for alarm in new_alarms:
             logger.info(
-                "AlarmManager: raised %s alarm for %r",
+                "AlarmManager: raised {} alarm for {!r}",
                 alarm.alarm_type, alarm.job_name,
             )
 
@@ -441,7 +441,7 @@ class AlarmManager:
             alarm.cleared_at = now
             alarm.cleared_by = "auto"
             logger.info(
-                "AlarmManager: auto-resolved ALARM_IF_FAIL for %r (job now SUCCESS)",
+                "AlarmManager: auto-resolved ALARM_IF_FAIL for {!r} (job now SUCCESS)",
                 alarm.job_name,
             )
 

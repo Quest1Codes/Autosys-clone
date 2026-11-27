@@ -792,6 +792,17 @@ class RunRepository:
         """
         return self.get_history(session, job_name=job_name, limit=limit)
 
+    def has_runs_from(self, session: Session, source: str) -> bool:
+        """True if any run row carries *source* ("imported", "simulated", "live").
+
+        An EXISTS probe on ``ix_job_runs_source_job``, cheap enough to call
+        per request or per recorded run, unlike ``fetch_run_stats`` which
+        aggregates every job.
+        """
+        return session.execute(
+            select(JobRunRow.run_id).where(JobRunRow.source == source).limit(1)
+        ).first() is not None
+
     def count_runs(self, session: Session, job_name: str) -> int:
         """Return the total number of run records for *job_name* (its ``runnum``)."""
         from sqlalchemy import func, select

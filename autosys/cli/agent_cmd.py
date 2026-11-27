@@ -101,9 +101,9 @@ def agent_start(poll_interval: float, machine: Optional[str]) -> None:
     Unlike ``scheduler start`` (which uses a stub dispatcher), this command
     runs jobs for real.  Use it on the machine that will execute the jobs.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys agent start
         Agent started on localhost (poll: 1.0s)  Ctrl+C to stop
     """
@@ -156,13 +156,14 @@ def agent_serve(machine: str, host: str, port: int) -> None:
     Run this on each worker machine that will execute jobs.  The Scheduler
     and the agent must share the same AUTOSYS_DB_URL (e.g. PostgreSQL).
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         # On etl-server-01:
         $ AUTOSYS_DB_URL=postgresql://... autosys agent serve \\
             --machine etl-server-01 --host 0.0.0.0 --port 7520
 
+    \b
         # On the scheduler host:
         $ autosys machine check etl-server-01
         UP  etl-server-01  0.0.0.0:7520  active_jobs=[]  uptime=1.2s
@@ -196,9 +197,9 @@ def agent_run_once(quiet: bool, wait: int) -> None:
     Waits up to WAIT seconds for all dispatched jobs to finish.
     Useful for integration tests and one-shot batch runs.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys agent run-once
         Processed 1 event(s).
         Waiting for jobs to complete (max 30s)...
@@ -299,9 +300,9 @@ def jobs_tail(job_name: str, run_id: Optional[str], lines: Optional[int]) -> Non
     By default shows all output from the most recent run.  Use --run-id
     to view a specific historical run, or --lines to limit output.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys jobs tail check_source_ready
         Job: check_source_ready  run_id: abc123de...
         [1]  Starting source check…
@@ -353,9 +354,9 @@ def jobs_history(job_name: str, limit: int) -> None:
 
     Displays run_id, start/end times, duration, final status, and exit code.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys jobs history check_source_ready
         Run ID    Started              Ended                Dur    Status   Exit
         abc123…   2026-06-25 06:00:00  2026-06-25 06:00:02  2.1s   SUCCESS     0

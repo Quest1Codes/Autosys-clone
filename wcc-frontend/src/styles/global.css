@@ -616,7 +616,39 @@ body {
   border-top: 1px solid var(--wcc-border);
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
+}
+
+/* Why Send Event is greyed out, next to the button itself. */
+.modal-hint {
+  margin-right: auto;
+  font-size: 11px;
+  color: #B36B00;
+}
+
+/* The confirmation a destructive event needs: a boxed, unmissable control. */
+.modal-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 11px;
+  cursor: pointer;
+  background: #FFF4E5;
+  border: 1px solid #E6A23C;
+  border-radius: 2px;
+}
+.modal-confirm input { margin-top: 1px; }
+
+.modal-warning {
+  padding: 7px 10px;
+  font-size: 11px;
+  color: #8A4B00;
+  background: #FFF4E5;
+  border: 1px solid #E6A23C;
+  border-left: 3px solid #E6A23C;
+  border-radius: 0 2px 2px 0;
 }
 
 .wcc-btn {
@@ -636,7 +668,6 @@ body {
   font-weight: 700;
 }
 .wcc-btn-primary:hover:not(:disabled) { background: linear-gradient(to bottom, #0077CC, #005599); }
-.wcc-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .wcc-btn-secondary {
   background: linear-gradient(to bottom, #FFFFFF, #E8EEF4);
@@ -651,6 +682,18 @@ body {
   font-weight: 700;
 }
 .wcc-btn-danger:hover:not(:disabled) { background: linear-gradient(to bottom, #DD1111, #AA0000); }
+
+/* One disabled look for every button variant: flat grey, muted text, no hover.
+   `:hover` is repeated so the variants' own hover rules cannot win. */
+.wcc-btn:disabled,
+.wcc-btn:disabled:hover {
+  background: #E6E9ED;
+  border-color: #C9CFD6;
+  color: #8B95A1;
+  font-weight: 400;
+  cursor: not-allowed;
+  box-shadow: none;
+}
 
 /* ── Context Menu ────────────────────────────────────────── */
 
@@ -1005,3 +1048,21 @@ body {
   .job-monitor-grid { overflow-x: auto; }
   .box-graph-canvas { min-height: 300px; }
 }
+
+/* ── Multi-select (Job Monitor) ──────────────────────────── */
+
+.selection-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--wcc-blue-dark);
+  padding: 0 6px;
+}
+
+.wcc-table td input[type="checkbox"],
+.wcc-table th input[type="checkbox"] { cursor: pointer; margin: 0 4px; }
+
+.context-menu-item.disabled {
+  color: #9AA3AD;
+  cursor: not-allowed;
+}
+.context-menu-item.disabled:hover { background: transparent; color: #9AA3AD; }

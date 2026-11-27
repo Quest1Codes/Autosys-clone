@@ -182,7 +182,7 @@ class AgentServer:
         except asyncio.TimeoutError:
             logger.warning(f"[agent-server] client {peer[0]}:{peer[1]} timed out")
         except Exception as exc:
-            logger.exception("[agent-server] error handling %s:%s", *peer)
+            logger.exception("[agent-server] error handling {}:{}", *peer)
             writer.write(encode_dict({"type": "error", "reason": str(exc)}))
             await writer.drain()
         finally:

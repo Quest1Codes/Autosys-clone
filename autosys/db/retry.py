@@ -60,14 +60,14 @@ def retry_db(
                     last_exc = exc
                     if attempt < max_attempts:
                         logger.warning(
-                            "DB operation failed (attempt %d/%d): %s — retrying in %.1fs",
+                            "DB operation failed (attempt {}/{}): {} — retrying in {:.1f}s",
                             attempt, max_attempts, exc, delay,
                         )
                         time.sleep(delay)
                         delay *= backoff_factor
                     else:
                         logger.error(
-                            "DB operation failed after %d attempts: %s",
+                            "DB operation failed after {} attempts: {}",
                             max_attempts, exc,
                         )
             raise last_exc  # type: ignore[misc]

@@ -120,16 +120,18 @@ def jil_import(file: Path, dry_run: bool, quiet: bool, strict: bool) -> None:
     With --dry-run the file is parsed and validated but nothing is written
     to the database.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys jil import examples/demo_etl.jil
         Importing demo_etl.jil ...
 
+    \b
           INSERTED  demo_etl_box          BOX
           INSERTED  check_source_ready    CMD
           ...
 
+    \b
         7 jobs imported (7 inserted, 0 updated, 0 deleted).
     """
     label = "[dim]DRY-RUN[/dim] " if dry_run else ""
@@ -201,15 +203,16 @@ def jil_export(job_name: str, export_all: bool, op: str) -> None:
 
     The output is valid JIL that can be piped back into ``jil import``.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys jil export demo_etl_box
         insert_job: demo_etl_box   job_type: BOX
         owner: svc_demo
         start_times: "06:00"
         ...
 
+    \b
         $ autosys jil export --all > all_jobs.jil
     """
     with sync_session() as session:
@@ -249,9 +252,9 @@ def jil_validate(file: Path, quiet: bool, strict: bool) -> None:
     the old all-or-nothing contract. Use this as a quick sanity-check before
     importing a JIL file for real.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys jil validate examples/demo_etl.jil
           OK        demo_etl_box                    BOX
           OK        check_source_ready              CMD

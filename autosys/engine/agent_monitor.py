@@ -65,4 +65,4 @@ class AgentHealthMonitor:
             message=f"Agent {machine.machine_name} at {machine.host}:{machine.port} is not responding",
             raised_at=utcnow(),
         ))
-        logger.warning("Agent %s is DOWN", machine.machine_name)
+        logger.warning("Agent {} is DOWN", machine.machine_name)

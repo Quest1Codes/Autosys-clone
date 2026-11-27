@@ -57,7 +57,7 @@ class RemoteInstanceClient:
             data = self._http_get(url)
             return data.get("status")
         except Exception as exc:
-            logger.warning("xinst: failed to query %s: %s", url, exc)
+            logger.warning("xinst: failed to query {}: {}", url, exc)
             return None
 
 
@@ -67,10 +67,10 @@ def _default_http_get(url: str) -> dict:
         with urlopen_http(url, timeout=10) as resp:
             return json.loads(resp.read().decode())
     except urllib.error.HTTPError as exc:
-        logger.debug("xinst HTTP GET %s → %d", url, exc.code)
+        logger.debug("xinst HTTP GET {} → {}", url, exc.code)
         raise
     except Exception as exc:
-        logger.debug("xinst HTTP GET %s → error: %s", url, exc)
+        logger.debug("xinst HTTP GET {} → error: {}", url, exc)
         raise
 
 
@@ -121,7 +121,7 @@ def resolve_xinst_condition(
         # Look up the xinst definition
         xinst = xinst_repo.get(session, xinst_name)
         if xinst is None:
-            logger.warning("xinst: instance %r not found", xinst_name)
+            logger.warning("xinst: instance {!r} not found", xinst_name)
             continue
         # Fetch remote job status (cache per call)
         cache_key = f"{xinst_name}:{job_name}"
