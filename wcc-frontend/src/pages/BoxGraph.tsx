@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import * as d3 from 'd3';
 import { fetchBoxGraph } from '../api/boxes';
@@ -119,12 +119,18 @@ const BoxGraph: React.FC = () => {
   useEffect(() => { load(); }, [load]);
 
   const handleSSEUpdate = useCallback((updates: Array<{ job_name: string; status: string }>) => {
+    // The feed repeats every job's status every 2 s. Returning the same Map when
+    // nothing changed keeps React from rebuilding the whole graph (and wiping
+    // the hover tooltip) on every tick.
     setStatuses(prev => {
-      const next = new Map(prev);
+      let next: Map<string, JobStatus> | null = null;
       updates.forEach(u => {
-        if (next.has(u.job_name)) next.set(u.job_name, u.status as JobStatus);
+        if (prev.has(u.job_name) && prev.get(u.job_name) !== u.status) {
+          next = next ?? new Map(prev);
+          next.set(u.job_name, u.status as JobStatus);
+        }
       });
-      return next;
+      return next ?? prev;
     });
     setSseStatus('live');
   }, []);
@@ -132,9 +138,15 @@ const BoxGraph: React.FC = () => {
   const sseState = useSSE(handleSSEUpdate);
   useEffect(() => { setSseStatus(sseState); }, [sseState]);
 
-  // Merge live statuses into nodes
-  const nodes = rawNodes.map(n => ({ ...n, status: statuses.get(n.id) ?? n.status }));
-  const layoutNodes = computeLayout(nodes, edges);
+  // Merge live statuses into nodes. Memoised on purpose: the D3 effect below
+  // depends on layoutNodes and tears down the whole SVG whenever it changes.
+  // A fresh array on every render made hovering rebuild the graph (setTooltip
+  // re-renders), which deleted the hovered node before its mouseout could
+  // fire and left the tooltip stuck on screen.
+  const layoutNodes = useMemo(() => {
+    const nodes = rawNodes.map(n => ({ ...n, status: statuses.get(n.id) ?? n.status }));
+    return computeLayout(nodes, edges);
+  }, [rawNodes, statuses, edges]);
 
   // D3 render
   useEffect(() => {
@@ -151,7 +163,9 @@ const BoxGraph: React.FC = () => {
     const svgH = Math.max(H, maxY);
 
     const svg = d3.select(svgEl);
+    setTooltip(null);
     svg.selectAll('*').remove();
+    svg.on('mouseleave', () => setTooltip(null));
     svg.attr('width', svgW).attr('height', svgH);
 
     // Arrow marker
@@ -172,6 +186,7 @@ const BoxGraph: React.FC = () => {
     const g = svg.append('g');
     svg.call(d3.zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.3, 3])
+      .on('start', () => setTooltip(null))
       .on('zoom', (event) => { g.attr('transform', event.transform.toString()); }));
 
     const nodeMap = new Map(layoutNodes.map(n => [n.id, n]));
@@ -206,10 +221,10 @@ const BoxGraph: React.FC = () => {
       .append('g')
       .attr('transform', d => `translate(${d.x},${d.y})`)
       .style('cursor', 'pointer')
-      .on('mouseover', (event: MouseEvent, d: LayoutNode) => {
+      .on('mouseenter mousemove', (event: MouseEvent, d: LayoutNode) => {
         setTooltip({ x: event.clientX + 8, y: event.clientY - 28, text: `${d.id} — ${d.status}` });
       })
-      .on('mouseout', () => setTooltip(null))
+      .on('mouseleave', () => setTooltip(null))
       .on('click', (_event: MouseEvent, d: LayoutNode) => {
         window.location.href = `/jobs/${encodeURIComponent(d.id)}`;
       });

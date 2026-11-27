@@ -190,7 +190,7 @@ const JobDetail: React.FC = () => {
 
       {modal && (
         <SendEventModal
-          jobName={job.job_name}
+          jobNames={[job.job_name]}
           onClose={() => setModal(false)}
           onSubmit={handleSendEvent}
         />

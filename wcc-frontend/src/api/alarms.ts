@@ -10,5 +10,5 @@ export const fetchAlarms = async (activeOnly?: boolean): Promise<Alarm[]> => {
 };
 
 export const clearAlarm = async (alarmId: string): Promise<void> => {
-  await api.post(`/alarms/${encodeURIComponent(alarmId)}/clear`);
+  await api.post(`/alarms/${encodeURIComponent(alarmId)}/resolve`);
 };

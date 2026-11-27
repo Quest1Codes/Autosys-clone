@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchAlarms, clearAlarm } from '../api/alarms';
+import { apiErrorMessage } from '../api/client';
+import { useToast } from '../contexts/ToastContext';
 import Header from '../components/Header';
 import type { Alarm } from '../types';
 
 type Filter = 'all' | 'active' | 'cleared';
 
 const AlarmConsole: React.FC = () => {
+  const { showToast } = useToast();
   const [alarms, setAlarms]   = useState<Alarm[]>([]);
   const [filter, setFilter]   = useState<Filter>('all');
   const [loading, setLoading] = useState(true);
@@ -32,12 +35,14 @@ const AlarmConsole: React.FC = () => {
   const handleClear = async (alarmId: string) => {
     try {
       await clearAlarm(alarmId);
-      setAlarms(prev => prev.map(a =>
-        a.alarm_id === alarmId ? { ...a, active: false, cleared_at: new Date().toISOString() } : a
-      ));
-    } catch {
-      // silently ignore
+      showToast('Alarm cleared', 'success');
+    } catch (e) {
+      showToast(`Could not clear the alarm: ${apiErrorMessage(e)}`, 'error');
     }
+    // Refetch either way: the server is the source of truth (the alarm may
+    // already have been cleared by someone else), and the Active / Cleared
+    // tabs must drop or gain the row correctly.
+    load();
   };
 
   const activeCount = alarms.filter(a => a.active).length;

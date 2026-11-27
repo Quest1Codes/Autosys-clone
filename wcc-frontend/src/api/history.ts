@@ -81,3 +81,11 @@ export const importHistory = (
 
 export const getHistoryCoverage = (): Promise<HistoryCoverageResponse> =>
   api.get('/history/coverage').then((r: { data: HistoryCoverageResponse }) => r.data);
+
+// A dry-run server refuses to start jobs once real run history is imported
+// (routers/jobs.py sendevent), so the UI greys those actions out instead of
+// letting the user hit a 409. Real-execution mode is never blocked.
+export const isSimulationBlocked = (
+  dryRun: boolean | null,
+  coverage: HistoryCoverageResponse | null,
+): boolean => dryRun === true && !!coverage && coverage.jobs_with_imported_evidence > 0;
