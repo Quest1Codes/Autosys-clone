@@ -113,7 +113,7 @@ def _in_run_window(run_window: str, now: "datetime") -> bool:
     try:
         parts = run_window.strip().split("-")
         if len(parts) != 2:
-            logger.warning("Malformed run_window %r — job will not run", run_window)
+            logger.warning("Malformed run_window {!r} — job will not run", run_window)
             return False
         start_str, end_str = parts
         start_h, start_m = int(start_str.split(":")[0]), int(start_str.split(":")[1])
@@ -127,7 +127,7 @@ def _in_run_window(run_window: str, now: "datetime") -> bool:
             # Overnight window: e.g. 22:00-06:00
             return now_mins >= start_mins or now_mins <= end_mins
     except Exception:
-        logger.warning("Malformed run_window %r — job will not run", run_window)
+        logger.warning("Malformed run_window {!r} — job will not run", run_window)
         return False  # fail-closed on malformed window
 
 
@@ -152,7 +152,7 @@ def _stub_dispatch(session: Session, row: JobRow) -> None:
     That ACK triggers the STARTING → RUNNING transition.  Here we simulate
     that ACK happening instantaneously for testing purposes.
     """
-    logger.info("[stub] Dispatching %r — simulating RUNNING", row.job_name)
+    logger.info("[stub] Dispatching {!r} — simulating RUNNING", row.job_name)
     row.status = JobStatus.RUNNING.value
     row.last_start = datetime.now()
 
@@ -319,11 +319,11 @@ class EventProcessor:
         # FAILURE (via AgentDispatch) and auto_complete stubs go to SUCCESS.
         from autosys.scheduler.state_machine import _norm_status as _ns
         for row in job_repo.list_stuck_starting(session):
-            logger.info("stuck-STARTING recovery: re-dispatching %r", row.job_name)
+            logger.info("stuck-STARTING recovery: re-dispatching {!r}", row.job_name)
             try:
                 self._dispatch_fn(session, row)
             except Exception as exc:
-                logger.warning("re-dispatch error for %r: %s", row.job_name, exc)
+                logger.warning("re-dispatch error for {!r}: {}", row.job_name, exc)
             if self.auto_complete and _ns(row.status) == "RUNNING":
                 if self._failure_injector and self._failure_injector.should_fail(row):
                     row.status   = JobStatus.FAILURE.value
@@ -392,9 +392,9 @@ class EventProcessor:
                         try:
                             self._dispatcher.send(alarm)
                         except Exception as exc:
-                            logger.warning("Dispatcher.send error: %s", exc)
+                            logger.warning("Dispatcher.send error: {}", exc)
             except Exception as exc:
-                logger.error("AlarmManager.evaluate error: %s", exc)
+                logger.error("AlarmManager.evaluate error: {}", exc)
 
         return n
 
@@ -457,7 +457,7 @@ class EventProcessor:
         snapshot: dict[str, str],
         now: datetime,
     ) -> None:
-        logger.info("COMMENT: %r - %s", ev.job_name, ev.payload.get("comment", ""))
+        logger.info("COMMENT: {!r} - {}", ev.job_name, ev.payload.get("comment", ""))
         self._emit_status_change(ev.job_name, "COMMENT", ev.payload.get("comment", ""))
 
     def _handle_reply_response(
@@ -467,7 +467,7 @@ class EventProcessor:
         snapshot: dict[str, str],
         now: datetime,
     ) -> None:
-        logger.info("REPLY_RESPONSE: %r", ev.job_name)
+        logger.info("REPLY_RESPONSE: {!r}", ev.job_name)
 
     def _handle_alarm(
         self,
@@ -476,7 +476,7 @@ class EventProcessor:
         snapshot: dict[str, str],
         now: datetime,
     ) -> None:
-        logger.info("ALARM: %r", ev.job_name)
+        logger.info("ALARM: {!r}", ev.job_name)
 
     def _handle_release_resource(
         self,
@@ -485,7 +485,7 @@ class EventProcessor:
         snapshot: dict[str, str],
         now: datetime,
     ) -> None:
-        logger.info("RELEASE_RESOURCE: %r", ev.job_name)
+        logger.info("RELEASE_RESOURCE: {!r}", ev.job_name)
 
     # ------------------------------------------------------------------
     # Agent Heartbeat
@@ -508,7 +508,7 @@ class EventProcessor:
 
         self._running = True
         logger.info(
-            "Event Processor started (poll interval: %.1fs)", self.poll_interval
+            "Event Processor started (poll interval: {:.1f}s)", self.poll_interval
         )
 
         # Save and override signal handlers
@@ -527,7 +527,7 @@ class EventProcessor:
                     with sync_session() as session:
                         n = self.process_one_tick(session)
                         if n:
-                            logger.debug("Tick processed %d event(s)", n)
+                            logger.debug("Tick processed {} event(s)", n)
                 except Exception as exc:
                     logger.exception("Tick error: {}", exc)
                 await asyncio.sleep(self.poll_interval)
@@ -606,7 +606,7 @@ class EventProcessor:
         is_noexec = row.status == JobStatus.ON_NOEXEC.value
         if not is_noexec and not is_startable(row.status or JobStatus.INACTIVE.value):
             logger.info(
-                "STARTJOB: %r is %s — not startable, skipping",
+                "STARTJOB: {!r} is {} — not startable, skipping",
                 ev.job_name, row.status,
             )
             return
@@ -638,7 +638,7 @@ class EventProcessor:
             row.last_start = now
             row.last_end   = now
             row.last_run_date = now.strftime("%Y-%m-%d")
-            logger.info("STARTJOB: %r bypassed (ON_NOEXEC) → SUCCESS", ev.job_name)
+            logger.info("STARTJOB: {!r} bypassed (ON_NOEXEC) → SUCCESS", ev.job_name)
             self._emit_status_change(ev.job_name, old_status, "SUCCESS")
             return
 
@@ -667,7 +667,7 @@ class EventProcessor:
 
         if not is_startable(row.status or JobStatus.INACTIVE.value):
             logger.warning(
-                "FORCE_STARTJOB: %r is %s — cannot start; skipping",
+                "FORCE_STARTJOB: {!r} is {} — cannot start; skipping",
                 ev.job_name, row.status,
             )
             return
@@ -702,7 +702,7 @@ class EventProcessor:
 
         if row.status not in (JobStatus.RUNNING.value, JobStatus.STARTING.value, JobStatus.ACTIVATED.value):
             logger.info(
-                "KILLJOB: %r is %s (not killable) — skipping",
+                "KILLJOB: {!r} is {} (not killable) — skipping",
                 ev.job_name, row.status,
             )
             return
@@ -790,8 +790,8 @@ class EventProcessor:
                 continue
 
             logger.info(
-                "term_run_time: %r has been RUNNING for %d minutes,"
-                " exceeding term_run_time of %d minutes — forcing TERMINATED",
+                "term_run_time: {!r} has been RUNNING for {} minutes,"
+                " exceeding term_run_time of {} minutes — forcing TERMINATED",
                 row.job_name, int(elapsed_mins), term_limit,
             )
             self._terminate_job(session, row, now)
@@ -816,7 +816,7 @@ class EventProcessor:
             logger.warning(f"JOB_ON_HOLD: {exc}")
             return
         row.status = JobStatus.ON_HOLD.value
-        logger.info("JOB_ON_HOLD: %r → ON_HOLD", ev.job_name)
+        logger.info("JOB_ON_HOLD: {!r} → ON_HOLD", ev.job_name)
 
     def _handle_off_hold(
         self,
@@ -832,12 +832,12 @@ class EventProcessor:
             return
         if row.status != JobStatus.ON_HOLD.value:
             logger.info(
-                "JOB_OFF_HOLD: %r is %s (not ON_HOLD) — skipping",
+                "JOB_OFF_HOLD: {!r} is {} (not ON_HOLD) — skipping",
                 ev.job_name, row.status,
             )
             return
         row.status = JobStatus.INACTIVE.value
-        logger.info("JOB_OFF_HOLD: %r → INACTIVE", ev.job_name)
+        logger.info("JOB_OFF_HOLD: {!r} → INACTIVE", ev.job_name)
 
     # -- JOB_ON_ICE / JOB_OFF_ICE ----------------------------------------
 
@@ -859,7 +859,7 @@ class EventProcessor:
             logger.warning(f"JOB_ON_ICE: {exc}")
             return
         row.status = JobStatus.ON_ICE.value
-        logger.info("JOB_ON_ICE: %r → ON_ICE", ev.job_name)
+        logger.info("JOB_ON_ICE: {!r} → ON_ICE", ev.job_name)
 
     def _handle_off_ice(
         self,
@@ -875,12 +875,12 @@ class EventProcessor:
             return
         if row.status != JobStatus.ON_ICE.value:
             logger.info(
-                "JOB_OFF_ICE: %r is %s (not ON_ICE) — skipping",
+                "JOB_OFF_ICE: {!r} is {} (not ON_ICE) — skipping",
                 ev.job_name, row.status,
             )
             return
         row.status = JobStatus.INACTIVE.value
-        logger.info("JOB_OFF_ICE: %r → INACTIVE", ev.job_name)
+        logger.info("JOB_OFF_ICE: {!r} → INACTIVE", ev.job_name)
 
     # -- JOB_ON_NOEXEC / JOB_OFF_NOEXEC -----------------------------------
 
@@ -907,7 +907,7 @@ class EventProcessor:
             return
         if _ns(row.status) in ("STARTING", "RUNNING", "ON_ICE"):
             logger.info(
-                "JOB_ON_NOEXEC: %r is %s — event ignored",
+                "JOB_ON_NOEXEC: {!r} is {} — event ignored",
                 ev.job_name, row.status,
             )
             return
@@ -917,7 +917,7 @@ class EventProcessor:
             logger.warning(f"JOB_ON_NOEXEC: {exc}")
             return
         row.status = JobStatus.ON_NOEXEC.value
-        logger.info("JOB_ON_NOEXEC: %r → ON_NOEXEC", ev.job_name)
+        logger.info("JOB_ON_NOEXEC: {!r} → ON_NOEXEC", ev.job_name)
 
     def _handle_off_noexec(
         self,
@@ -933,12 +933,12 @@ class EventProcessor:
             return
         if row.status != JobStatus.ON_NOEXEC.value:
             logger.info(
-                "JOB_OFF_NOEXEC: %r is %s (not ON_NOEXEC) — skipping",
+                "JOB_OFF_NOEXEC: {!r} is {} (not ON_NOEXEC) — skipping",
                 ev.job_name, row.status,
             )
             return
         row.status = JobStatus.INACTIVE.value
-        logger.info("JOB_OFF_NOEXEC: %r → INACTIVE", ev.job_name)
+        logger.info("JOB_OFF_NOEXEC: {!r} → INACTIVE", ev.job_name)
 
     # -- MACH_ONLINE / MACH_OFFLINE ----------------------------------------
 
@@ -964,7 +964,7 @@ class EventProcessor:
             logger.warning(f"MACH_ONLINE: machine {machine_name!r} not registered")
             return
         row.status = "UP"
-        logger.info("MACH_ONLINE: %r → UP", machine_name)
+        logger.info("MACH_ONLINE: {!r} → UP", machine_name)
 
     def _handle_mach_offline(
         self,
@@ -981,7 +981,7 @@ class EventProcessor:
             logger.warning(f"MACH_OFFLINE: machine {machine_name!r} not registered")
             return
         row.status = "DOWN"
-        logger.info("MACH_OFFLINE: %r → DOWN", machine_name)
+        logger.info("MACH_OFFLINE: {!r} → DOWN", machine_name)
 
     # -- DELETEJOB ---------------------------------------------------------
 
@@ -995,7 +995,7 @@ class EventProcessor:
         """DELETEJOB: delete the job definition (event-based equivalent of ``autosys jobs delete``)."""
         deleted = job_repo.delete(session, ev.job_name)
         if deleted:
-            logger.info("DELETEJOB: %r deleted", ev.job_name)
+            logger.info("DELETEJOB: {!r} deleted", ev.job_name)
         else:
             logger.warning(f"DELETEJOB: job {ev.job_name!r} not found")
 
@@ -1039,7 +1039,7 @@ class EventProcessor:
         old_status  = row.status
         row.status = ev.new_status
         logger.info(
-            "CHANGE_STATUS: %r  %s → %s  (forced by operator)",
+            "CHANGE_STATUS: {!r}  {} → {}  (forced by operator)",
             ev.job_name, old_status, row.status,
         )
 
@@ -1099,7 +1099,7 @@ class EventProcessor:
                     if is_satisfied(row.condition, updated_snapshot, globals_dict=all_globals,
                                      job_exitcodes=exitcodes, job_last_times=last_times, now=now):
                         logger.info(
-                            "SET_GLOBAL: %r unblocked by %s=%r — enqueuing STARTJOB",
+                            "SET_GLOBAL: {!r} unblocked by {}={!r} — enqueuing STARTJOB",
                             row.job_name, ev.global_name, ev.global_value,
                         )
                         event_repo.enqueue(session, Event(
@@ -1191,7 +1191,7 @@ class EventProcessor:
         # Check run_window before activating
         if row.run_window and not _in_run_window(row.run_window, now):
             logger.info(
-                "STARTJOB: %r outside run_window %r at %s — skipping",
+                "STARTJOB: {!r} outside run_window {!r} at {} — skipping",
                 row.job_name, row.run_window, now.strftime("%H:%M"),
             )
             return
@@ -1217,13 +1217,13 @@ class EventProcessor:
                 self._emit_status_change(row.job_name, "RUNNING", "FAILURE")
                 row.status = JobStatus.FAILURE.value
                 row.last_end = now
-                logger.info("STARTJOB: %r → FAILURE (injected)", row.job_name)
+                logger.info("STARTJOB: {!r} → FAILURE (injected)", row.job_name)
                 self._record_run(session, row, now, failed=True)
             else:
                 self._emit_status_change(row.job_name, "RUNNING", "SUCCESS")
                 row.status = JobStatus.SUCCESS.value
                 row.last_end = now
-                logger.info("STARTJOB: %r → SUCCESS (auto-complete stub)", row.job_name)
+                logger.info("STARTJOB: {!r} → SUCCESS (auto-complete stub)", row.job_name)
                 if self._failure_injector:
                     self._record_run(session, row, now, failed=False)
 

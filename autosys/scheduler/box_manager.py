@@ -190,7 +190,7 @@ class BoxManager:
         if not children:
             # Empty BOX: no children, complete immediately
             logger.info(
-                "BOX %r has no children — auto-completing as SUCCESS",
+                "BOX {!r} has no children — auto-completing as SUCCESS",
                 box.job_name,
             )
             box.status  = JobStatus.SUCCESS.value
@@ -212,7 +212,7 @@ class BoxManager:
 
             if child_status == "ON_NOEXEC":
                 logger.info(
-                    "BOX %r: bypassing ON_NOEXEC child %r → SUCCESS",
+                    "BOX {!r}: bypassing ON_NOEXEC child {!r} → SUCCESS",
                     box.job_name, child.job_name,
                 )
                 child.status     = JobStatus.SUCCESS.value
@@ -225,7 +225,7 @@ class BoxManager:
                 # A nested box is opened, not dispatched like a command
                 # (audit SEM-06): it becomes ACTIVATED and the next tick
                 # processes it as a running box, starting its own children.
-                logger.info("BOX %r: activating nested box %r → ACTIVATED",
+                logger.info("BOX {!r}: activating nested box {!r} → ACTIVATED",
                             box.job_name, child.job_name)
                 child.status        = JobStatus.ACTIVATED.value
                 child.last_start    = now
@@ -235,7 +235,7 @@ class BoxManager:
                 continue
 
             logger.info(
-                "BOX %r: activating child %r → STARTING",
+                "BOX {!r}: activating child {!r} → STARTING",
                 box.job_name, child.job_name,
             )
             child.status = JobStatus.STARTING.value
@@ -269,7 +269,7 @@ class BoxManager:
             box.status   = JobStatus.TERMINATED.value
             box.last_end = now
             logger.info(
-                "BOX %r → TERMINATED (box_terminator child %r reached %s)",
+                "BOX {!r} → TERMINATED (box_terminator child {!r} reached {})",
                 box.job_name, terminator_child.job_name, terminator_child.status,
             )
             changes += 1
@@ -280,7 +280,7 @@ class BoxManager:
         if box.box_failure and self._conditions_met(box, snapshot, box.box_failure):
             box.status = JobStatus.FAILURE.value
             box.last_end = now
-            logger.info("BOX %r completed → FAILURE (box_failure condition met)", box.job_name)
+            logger.info("BOX {!r} completed → FAILURE (box_failure condition met)", box.job_name)
             changes += 1
             changes += self._terminate_job_terminator_children(session, box, children, now)
             return changes
@@ -288,7 +288,7 @@ class BoxManager:
         if box.box_success and self._conditions_met(box, snapshot, box.box_success):
             box.status = JobStatus.SUCCESS.value
             box.last_end = now
-            logger.info("BOX %r completed → SUCCESS (box_success condition met)", box.job_name)
+            logger.info("BOX {!r} completed → SUCCESS (box_success condition met)", box.job_name)
             return changes + 1
 
         # Step 3: default fail-fast — if any child FAILED and there is no custom
@@ -299,7 +299,7 @@ class BoxManager:
                 box.status   = JobStatus.FAILURE.value
                 box.last_end = now
                 logger.info(
-                    "BOX %r → FAILURE (child failed, default fail-fast)",
+                    "BOX {!r} → FAILURE (child failed, default fail-fast)",
                     box.job_name,
                 )
                 changes += 1
@@ -334,7 +334,7 @@ class BoxManager:
 
         box.last_end = now
         logger.info(
-            "BOX %r completed → %s  (children: %s)",
+            "BOX {!r} completed → {}  (children: {})",
             box.job_name,
             box.status,
             {c.job_name: c.status for c in children},
@@ -370,14 +370,14 @@ class BoxManager:
                     self._kill_fn(session, child)
                 except Exception as exc:
                     logger.warning(
-                        "job_terminator: kill_fn raised for %r: %s",
+                        "job_terminator: kill_fn raised for {!r}: {}",
                         child.job_name, exc,
                     )
             child.status   = JobStatus.TERMINATED.value
             child.last_end = now
             changes += 1
             logger.info(
-                "BOX %r: job_terminator child %r → TERMINATED (box ended %s)",
+                "BOX {!r}: job_terminator child {!r} → TERMINATED (box ended {})",
                 box.job_name, child.job_name, box.status,
             )
         return changes
@@ -413,13 +413,13 @@ class BoxManager:
                     self._kill_fn(session, child)
                 except Exception as exc:
                     logger.warning(
-                        "BOX kill: kill_fn raised for child %r: %s",
+                        "BOX kill: kill_fn raised for child {!r}: {}",
                         child.job_name, exc,
                     )
             child.status  = JobStatus.TERMINATED.value
             child.last_end = now
             logger.info(
-                "BOX %r: child %r killed → TERMINATED",
+                "BOX {!r}: child {!r} killed → TERMINATED",
                 box_name, child.job_name,
             )
 
@@ -447,7 +447,7 @@ class BoxManager:
                     self._kill_fn(session, child)
                 except Exception as exc:
                     logger.warning(
-                        "BOX reset: kill_fn raised for %r: %s",
+                        "BOX reset: kill_fn raised for {!r}: {}",
                         child.job_name, exc,
                     )
             child.status  = JobStatus.INACTIVE.value
@@ -478,7 +478,7 @@ class BoxManager:
             )
         except Exception as exc:
             logger.warning(
-                "BoxManager: condition eval error for %r (%r): %s",
+                "BoxManager: condition eval error for {!r} ({!r}): {}",
                 child.job_name, condition, exc,
             )
             return False

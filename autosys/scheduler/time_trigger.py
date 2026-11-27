@@ -247,7 +247,7 @@ def is_triggered(row: 'JobRow', now: datetime, calendars: Optional[dict[str, 'Ca
         return False
 
     logger.debug(
-        "Time trigger: %r fires at %s (matched times=%s mins=%s)",
+        "Time trigger: {!r} fires at {} (matched times={} mins={})",
         row.job_name, now.strftime(_HHMM_FMT), matching_times, matching_mins,
     )
     return True

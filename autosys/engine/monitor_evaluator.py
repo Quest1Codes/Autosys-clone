@@ -62,7 +62,7 @@ class MonitorEvaluator:
                 self._evaluate_one(session, mon)
             except Exception as exc:
                 logger.warning(
-                    "MonitorEvaluator: error evaluating %r: %s",
+                    "MonitorEvaluator: error evaluating {!r}: {}",
                     mon.monbro_name, exc,
                 )
 
@@ -97,12 +97,12 @@ class MonitorEvaluator:
             try:
                 attrs = json.loads(mon.attributes_json)
             except json.JSONDecodeError:
-                logger.warning("Monitor %r: invalid JSON attributes", mon.monbro_name)
+                logger.warning("Monitor {!r}: invalid JSON attributes", mon.monbro_name)
                 return None
 
         handler = _HANDLERS.get(mon.monbro_type)
         if handler is None:
-            logger.debug("Monitor %r: no handler for type %r", mon.monbro_name, mon.monbro_type)
+            logger.debug("Monitor {!r}: no handler for type {!r}", mon.monbro_name, mon.monbro_type)
             return None
 
         return handler(attrs)

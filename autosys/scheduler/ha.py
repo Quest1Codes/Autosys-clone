@@ -86,7 +86,7 @@ class DistributedLock:
             session.add(row)
             session.flush()
             self._is_leader = True
-            logger.info("HA: lock acquired by %s (new)", self.instance_id)
+            logger.info("HA: lock acquired by {} (new)", self.instance_id)
             return True
 
         if row.instance_id == self.instance_id:
@@ -109,7 +109,7 @@ class DistributedLock:
             session.flush()
             self._is_leader = True
             logger.info(
-                "HA: lock stolen by %s from stale holder %s",
+                "HA: lock stolen by {} from stale holder {}",
                 self.instance_id, old_holder,
             )
             return True
@@ -135,7 +135,7 @@ class DistributedLock:
             row.last_heartbeat = utcnow() - timedelta(seconds=999)
             session.flush()
             self._is_leader = False
-            logger.info("HA: lock released by %s", self.instance_id)
+            logger.info("HA: lock released by {}", self.instance_id)
 
     def get_status(self, session: Session) -> dict:
         """Return the current lock status for the HA health endpoint."""

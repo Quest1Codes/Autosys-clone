@@ -180,7 +180,7 @@ class Dispatcher:
                     return True
             except Exception as exc:
                 logger.warning(
-                    "Dispatcher: attempt %d/%d failed: %s",
+                    "Dispatcher: attempt {}/{} failed: {}",
                     attempt + 1, self._max_retries, exc,
                 )
             if attempt < self._max_retries - 1:
@@ -213,12 +213,12 @@ class Dispatcher:
         try:
             ok = self._http_post(self._cfg.nsm_url, payload)
             if ok:
-                logger.debug("Dispatcher: NSM webhook delivered for %r", alarm.alarm_id[:8])
+                logger.debug("Dispatcher: NSM webhook delivered for {!r}", alarm.alarm_id[:8])
             else:
-                logger.warning("Dispatcher: NSM webhook returned non-2xx for %r", alarm.alarm_id[:8])
+                logger.warning("Dispatcher: NSM webhook returned non-2xx for {!r}", alarm.alarm_id[:8])
             return ok
         except Exception as exc:
-            logger.warning("Dispatcher: NSM webhook error for %r: %s", alarm.alarm_id[:8], exc)
+            logger.warning("Dispatcher: NSM webhook error for {!r}: {}", alarm.alarm_id[:8], exc)
             return False
 
     def _send_email(self, alarm: AlarmRow) -> bool:
@@ -234,10 +234,10 @@ class Dispatcher:
         try:
             ok = self._smtp_send(self._cfg, subject, body)
             if ok:
-                logger.debug("Dispatcher: email sent for %r", alarm.alarm_id[:8])
+                logger.debug("Dispatcher: email sent for {!r}", alarm.alarm_id[:8])
             return ok
         except Exception as exc:
-            logger.warning("Dispatcher: SMTP error for %r: %s", alarm.alarm_id[:8], exc)
+            logger.warning("Dispatcher: SMTP error for {!r}: {}", alarm.alarm_id[:8], exc)
             return False
 
     def _send_slack(self, alarm: AlarmRow) -> bool:
@@ -280,10 +280,10 @@ class Dispatcher:
         try:
             ok = self._http_post(self._cfg.slack_url, payload)
             if ok:
-                logger.debug("Dispatcher: Slack delivered for %r", alarm.alarm_id[:8])
+                logger.debug("Dispatcher: Slack delivered for {!r}", alarm.alarm_id[:8])
             return ok
         except Exception as exc:
-            logger.warning("Dispatcher: Slack error for %r: %s", alarm.alarm_id[:8], exc)
+            logger.warning("Dispatcher: Slack error for {!r}: {}", alarm.alarm_id[:8], exc)
             return False
 
     def _send_pagerduty(self, alarm: AlarmRow) -> bool:
@@ -314,10 +314,10 @@ class Dispatcher:
         try:
             ok = self._http_post("https://events.pagerduty.com/v2/enqueue", payload)
             if ok:
-                logger.debug("Dispatcher: PagerDuty delivered for %r", alarm.alarm_id[:8])
+                logger.debug("Dispatcher: PagerDuty delivered for {!r}", alarm.alarm_id[:8])
             return ok
         except Exception as exc:
-            logger.warning("Dispatcher: PagerDuty error for %r: %s", alarm.alarm_id[:8], exc)
+            logger.warning("Dispatcher: PagerDuty error for {!r}: {}", alarm.alarm_id[:8], exc)
             return False
 
     # ------------------------------------------------------------------
@@ -354,10 +354,10 @@ def _default_http_post(url: str, payload: dict) -> bool:
         with urlopen_http(request, timeout=10) as resp:
             return 200 <= resp.status < 300
     except urllib.error.HTTPError as exc:
-        logger.debug("HTTP POST %s → %d", url, exc.code)
+        logger.debug("HTTP POST {} → {}", url, exc.code)
         return False
     except Exception as exc:
-        logger.debug("HTTP POST %s → error: %s", url, exc)
+        logger.debug("HTTP POST {} → error: {}", url, exc)
         return False
 
 
@@ -379,5 +379,5 @@ def _default_smtp_send(config: NotificationConfig, subject: str, body: str) -> b
         server.quit()
         return True
     except Exception as exc:
-        logger.warning("SMTP send failed: %s", exc)
+        logger.warning("SMTP send failed: {}", exc)
         return False

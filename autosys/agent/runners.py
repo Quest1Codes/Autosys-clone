@@ -70,7 +70,7 @@ class FileWatchJobRunner:
 
     def run(self) -> int:
         logger.info(
-            "[agent] FILEWATCH %r  file=%r  min_size=%d  interval=%ds",
+            "[agent] FILEWATCH {!r}  file={!r}  min_size={}  interval={}s",
             self.job_name, self.watch_file, self.watch_file_min_size,
             self.watch_interval,
         )
@@ -83,19 +83,19 @@ class FileWatchJobRunner:
                 size = os.path.getsize(self.watch_file)
                 if size >= self.watch_file_min_size:
                     logger.info(
-                        "[agent] FILEWATCH %r — file found (%d bytes)",
+                        "[agent] FILEWATCH {!r} — file found ({} bytes)",
                         self.job_name, size,
                     )
                     self.exit_code = 0
                     return 0
                 else:
                     logger.debug(
-                        "[agent] FILEWATCH %r — file exists but %d < %d bytes",
+                        "[agent] FILEWATCH {!r} — file exists but {} < {} bytes",
                         self.job_name, size, self.watch_file_min_size,
                     )
             if deadline and time.monotonic() >= deadline:
                 logger.warning(
-                    "[agent] FILEWATCH %r — timed out after %ds",
+                    "[agent] FILEWATCH {!r} — timed out after {}s",
                     self.job_name, int(self.max_run_secs),
                 )
                 self.exit_code = -1
@@ -146,7 +146,7 @@ class FtpJobRunner:
 
     def run(self) -> int:
         logger.info(
-            "[agent] FTP %r  type=%s  server=%s  src=%s  dest=%s",
+            "[agent] FTP {!r}  type={}  server={}  src={}  dest={}",
             self.job_name, self.ftp_type, self.ftp_server,
             self.ftp_src, self.ftp_dest,
         )
@@ -163,17 +163,17 @@ class FtpJobRunner:
             elif self.ftp_type == "DEL":
                 ftp.delete(self.ftp_src)
             else:
-                logger.error("[agent] FTP %r — unknown type %r", self.job_name, self.ftp_type)
+                logger.error("[agent] FTP {!r} — unknown type {!r}", self.job_name, self.ftp_type)
                 self.exit_code = 1
                 return 1
 
             ftp.quit()
-            logger.info("[agent] FTP %r — SUCCESS", self.job_name)
+            logger.info("[agent] FTP {!r} — SUCCESS", self.job_name)
             self.exit_code = 0
             return 0
 
         except Exception as exc:
-            logger.error("[agent] FTP %r — FAILURE: %s", self.job_name, exc)
+            logger.error("[agent] FTP {!r} — FAILURE: {}", self.job_name, exc)
             self.exit_code = 1
             return 1
 
@@ -211,7 +211,7 @@ class ConnectJobRunner:
 
     def run(self) -> int:
         logger.info(
-            "[agent] CONNECT %r  host=%s  port=%d  timeout=%ss",
+            "[agent] CONNECT {!r}  host={}  port={}  timeout={}s",
             self.job_name, self.host, self.port, self.timeout,
         )
         try:
@@ -220,14 +220,14 @@ class ConnectJobRunner:
             ) as sock:
                 peer = sock.getpeername()
                 logger.info(
-                    "[agent] CONNECT %r — SUCCESS (connected to %s)",
+                    "[agent] CONNECT {!r} — SUCCESS (connected to {})",
                     self.job_name, f"{peer[0]}:{peer[1]}",
                 )
             self.exit_code = 0
             return 0
         except (socket.timeout, ConnectionRefusedError, OSError) as exc:
             logger.warning(
-                "[agent] CONNECT %r — FAILURE: %s", self.job_name, exc,
+                "[agent] CONNECT {!r} — FAILURE: {}", self.job_name, exc,
             )
             self.exit_code = 1
             return 1
@@ -266,7 +266,7 @@ class RemoteCmdJobRunner:
     def run(self) -> int:
         ssh_cmd = ["ssh", "-o", "ConnectTimeout=10", self.host, self.command]
         logger.info(
-            "[agent] REMOTECMD %r  host=%s  cmd=%r",
+            "[agent] REMOTECMD {!r}  host={}  cmd={!r}",
             self.job_name, self.host, self.command[:80],
         )
         self._proc = subprocess.Popen(  # nosec B603  # argument list, no shell; host/command come from the job definition
@@ -291,7 +291,7 @@ class RemoteCmdJobRunner:
 
         self.exit_code = self._proc.wait()
         logger.info(
-            "[agent] REMOTECMD %r — exit_code=%d", self.job_name, self.exit_code,
+            "[agent] REMOTECMD {!r} — exit_code={}", self.job_name, self.exit_code,
         )
         return self.exit_code
 
@@ -345,7 +345,7 @@ class WolJobRunner:
 
     def run(self) -> int:
         logger.info(
-            "[agent] WOL %r  mac=%s  broadcast=%s:%d",
+            "[agent] WOL {!r}  mac={}  broadcast={}:{}",
             self.job_name, self.mac_address, self.broadcast_ip, self.port,
         )
         try:
@@ -354,11 +354,11 @@ class WolJobRunner:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
             sock.sendto(packet, (self.broadcast_ip, self.port))
             sock.close()
-            logger.info("[agent] WOL %r — magic packet sent", self.job_name)
+            logger.info("[agent] WOL {!r} — magic packet sent", self.job_name)
             self.exit_code = 0
             return 0
         except Exception as exc:
-            logger.error("[agent] WOL %r — FAILURE: %s", self.job_name, exc)
+            logger.error("[agent] WOL {!r} — FAILURE: {}", self.job_name, exc)
             self.exit_code = 1
             return 1
 
@@ -400,7 +400,7 @@ class WebserviceJobRunner:
 
     def run(self) -> int:
         logger.info(
-            "[agent] WEBSERVICE %r  %s %s", self.job_name, self.method, self.url,
+            "[agent] WEBSERVICE {!r}  {} {}", self.job_name, self.method, self.url,
         )
         try:
             req = urllib.request.Request(
@@ -410,7 +410,7 @@ class WebserviceJobRunner:
             with urlopen_http(req, timeout=self.timeout) as resp:
                 status_code = resp.getcode()
                 logger.info(
-                    "[agent] WEBSERVICE %r — HTTP %d", self.job_name, status_code,
+                    "[agent] WEBSERVICE {!r} — HTTP {}", self.job_name, status_code,
                 )
                 if 200 <= status_code < 300:
                     self.exit_code = 0
@@ -420,13 +420,13 @@ class WebserviceJobRunner:
                     return 1
         except urllib.error.HTTPError as exc:
             logger.warning(
-                "[agent] WEBSERVICE %r — HTTP %d", self.job_name, exc.code,
+                "[agent] WEBSERVICE {!r} — HTTP {}", self.job_name, exc.code,
             )
             self.exit_code = 1
             return 1
         except Exception as exc:
             logger.error(
-                "[agent] WEBSERVICE %r — FAILURE: %s", self.job_name, exc,
+                "[agent] WEBSERVICE {!r} — FAILURE: {}", self.job_name, exc,
             )
             self.exit_code = 1
             return 1
@@ -462,7 +462,7 @@ class StubJobRunner:
 
     def run(self) -> int:
         logger.warning(
-            "[agent] Job type %r for %r is a stub — no real execution",
+            "[agent] Job type {!r} for {!r} is a stub — no real execution",
             self.job_type, self.job_name,
         )
         self.exit_code = 0
@@ -631,7 +631,7 @@ def create_runner(
                 output_callback=output_callback,
             )
         logger.warning(
-            "[agent] USERDEFINED %r — type %r not found, falling back to command",
+            "[agent] USERDEFINED {!r} — type {!r} not found, falling back to command",
             job_name, type_name,
         )
         return LocalJobRunner(
@@ -644,7 +644,7 @@ def create_runner(
 
     # Fallback: treat as CMD
     logger.warning(
-        "[agent] Unknown job_type %r for %r — treating as CMD",
+        "[agent] Unknown job_type {!r} for {!r} — treating as CMD",
         jt, job_name,
     )
     return LocalJobRunner(

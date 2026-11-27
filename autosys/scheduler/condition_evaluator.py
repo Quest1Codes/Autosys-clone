@@ -132,7 +132,7 @@ def is_satisfied(
             job_last_times=job_last_times, now=now,
         )
         logger.debug(
-            "Condition %r → %s  (given %d job statuses)",
+            "Condition {!r} → {}  (given {} job statuses)",
             condition_str, result, len(job_statuses),
         )
         return result

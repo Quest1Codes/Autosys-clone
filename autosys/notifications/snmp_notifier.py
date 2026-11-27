@@ -66,12 +66,12 @@ class SnmpNotifier:
             ok = self._send_fn(self.host, self.port, pdu)
             if ok:
                 logger.debug(
-                    "SnmpNotifier: trap sent for %r to %s:%d",
+                    "SnmpNotifier: trap sent for {!r} to {}:{}",
                     alarm.alarm_id[:8], self.host, self.port,
                 )
             return ok
         except Exception as exc:
-            logger.warning("SnmpNotifier: send error for %r: %s", alarm.alarm_id[:8], exc)
+            logger.warning("SnmpNotifier: send error for {!r}: {}", alarm.alarm_id[:8], exc)
             return False
 
     # ------------------------------------------------------------------

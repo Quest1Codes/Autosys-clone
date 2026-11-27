@@ -179,7 +179,7 @@ def run_simulation(
 
         if (cycle + 1) % 5 == 0:
             logger.info(
-                "Simulation cycle %d/%d: %d runs, %d failures, %d alarms",
+                "Simulation cycle {}/{}: {} runs, {} failures, {} alarms",
                 cycle + 1, cycles, total_runs, total_failures, total_alarms,
             )
 

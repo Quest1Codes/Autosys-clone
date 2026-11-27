@@ -132,13 +132,13 @@ class RemoteDispatch:
 
         if resp.get("type") == "accepted":
             logger.info(
-                "[remote] dispatched %r → %s:%d  run_id=%s",
+                "[remote] dispatched {!r} → {}:{}  run_id={}",
                 row.job_name, machine_row.host, machine_row.port, run_id[:8],
             )
             return True
         else:
             logger.error(
-                "[remote] dispatch REJECTED for %r: %s",
+                "[remote] dispatch REJECTED for {!r}: {}",
                 row.job_name, resp,
             )
             # Roll back the optimistic RUNNING status
@@ -167,12 +167,12 @@ class RemoteDispatch:
         found = resp.get("found", False)
         if found:
             logger.info(
-                "[remote] kill sent for %r on %s:%d",
+                "[remote] kill sent for {!r} on {}:{}",
                 row.job_name, machine_row.host, machine_row.port,
             )
         else:
             logger.warning(
-                "[remote] kill: agent %s:%d could not find %r",
+                "[remote] kill: agent {}:{} could not find {!r}",
                 machine_row.host, machine_row.port, row.job_name,
             )
         return found
@@ -194,7 +194,7 @@ class RemoteDispatch:
         )
         alive = resp.get("type") == "alive"
         logger.debug(
-            "[remote] heartbeat %s:%d → %s",
+            "[remote] heartbeat {}:{} → {}",
             machine_row.host, machine_row.port,
             "ALIVE" if alive else f"DEAD ({resp})",
         )

@@ -89,7 +89,7 @@ def _finish_run_with_retry(run_id: str, status, exit_code: Optional[int], pid: O
         if attempt < _FINISH_RETRY_ATTEMPTS - 1:
             time.sleep(_FINISH_RETRY_DELAY_SECONDS)
     logger.warning(
-        "[agent] run %r for finish (status=%s) never became visible after %d attempts -- "
+        "[agent] run {!r} for finish (status={}) never became visible after {} attempts -- "
         "the run record will remain stuck at RUNNING",
         run_id[:8], status, _FINISH_RETRY_ATTEMPTS,
     )
@@ -107,7 +107,7 @@ def _wait_for_run(run_id: str) -> bool:
             if session.get(JobRunRow, run_id) is not None:
                 return True
         if time.monotonic() >= deadline:
-            logger.warning("[agent] run %r not committed after %.0fs; starting anyway",
+            logger.warning("[agent] run {!r} not committed after {:.0f}s; starting anyway",
                            run_id[:8], _RUN_VISIBLE_TIMEOUT_SECONDS)
             return False
         time.sleep(0.02)
@@ -251,7 +251,7 @@ class AgentDispatch:
             machine_row = machine_repo.get(session, machine)
             if machine_row and _is_local_machine(machine_row.host):
                 logger.info(
-                    "[agent] %r → %r registered as localhost-equivalent, dispatching locally",
+                    "[agent] {!r} → {!r} registered as localhost-equivalent, dispatching locally",
                     row.job_name, machine,
                 )
                 self._dispatch_local(session, row, now)
@@ -259,7 +259,7 @@ class AgentDispatch:
                 self._dispatch_remote(session, row, machine)
         else:
             logger.warning(
-                "[agent] %r targets %r (not local) — "
+                "[agent] {!r} targets {!r} (not local) — "
                 "use AgentDispatch(local_only=False) for remote dispatch.",
                 row.job_name, machine,
             )
@@ -275,7 +275,7 @@ class AgentDispatch:
             error = _check_chk_files(row.chk_files)
             if error:
                 logger.warning(
-                    "[agent] chk_files preflight FAILED for %r — %s. "
+                    "[agent] chk_files preflight FAILED for {!r} — {}. "
                     "Job set to FAILURE without dispatching.",
                     row.job_name, error,
                 )
@@ -333,8 +333,8 @@ class AgentDispatch:
         machine_row = machine_repo.get(session, machine)
         if machine_row is None:
             logger.warning(
-                "[agent] remote dispatch: machine %r not registered — "
-                "job %r → FAILURE. Run 'autosys machine register %s' first.",
+                "[agent] remote dispatch: machine {!r} not registered — "
+                "job {!r} → FAILURE. Run 'autosys machine register {}' first.",
                 machine, row.job_name, machine,
             )
             row.status   = JobStatus.FAILURE.value
@@ -411,7 +411,7 @@ class AgentDispatch:
             try:
                 exit_code = runner.run()
             except Exception as exc:
-                logger.error("[agent] unhandled error in %r: %s", job_name, exc)
+                logger.error("[agent] unhandled error in {!r}: {}", job_name, exc)
                 exit_code = -1
 
             with self._lock:
@@ -430,7 +430,7 @@ class AgentDispatch:
             if status == "FAILURE" and not was_killed and retry_count < n_retrys:
                 retry_count += 1
                 logger.info(
-                    "[agent] %r FAILURE — retry %d/%d",
+                    "[agent] {!r} FAILURE — retry {}/{}",
                     job_name, retry_count, n_retrys,
                 )
                 with sync_session() as session:
@@ -496,7 +496,7 @@ class AgentDispatch:
                 self._run_jobs.pop(rid, None)
 
         logger.info(
-            "[agent] %r completed  status=%s  exit_code=%d  retries=%d%s",
+            "[agent] {!r} completed  status={}  exit_code={}  retries={}{}",
             job_name, status, exit_code, retry_count,
             "  (killed)" if was_killed else "",
         )
