@@ -552,8 +552,10 @@ The Workload Control Centre is a React + TypeScript single-page app (`wcc-fronte
 
 - **Job Grid** — sortable table of all jobs with live status updates. Filters apply as you
   type or pick (job name, status, and a machine dropdown built from the estate); there is no
-  Apply button. Tick the checkbox on any rows (or the header box for every row shown) and a
-  toolbar action, such as Start Job or Kill Job, is sent to all of them.
+  Apply button. Tick the checkbox on any rows (or the header box for every row shown) and
+  Kill, Hold, Off Hold, On Ice or Off Ice is sent to all of them. Start Job and Force Start
+  work on one job at a time: a started job whose upstream has not succeeded is silently
+  skipped, so to run a group in dependency order, start its BOX.
 - **Job Detail** — definition, run history, children (for BOX jobs)
 - **Box Graph** — D3.js force-directed dependency graph
 - **Alarm Console** — active/cleared alarm list; **Clear** needs the `operator` or `admin` role

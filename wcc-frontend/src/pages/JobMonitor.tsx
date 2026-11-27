@@ -437,6 +437,11 @@ const JobMonitor: React.FC = () => {
   // runs into that history, so the server refuses and the UI greys it out.
   const runsBlocked = isSimulationBlocked(dryRun, coverage);
   const RUN_STARTING_IDS: EventType[] = ['STARTJOB', 'FORCE_STARTJOB'];
+  // Start and Force Start act on one job at a time. Sent to a set of jobs,
+  // STARTJOB silently drops any job whose upstream has not succeeded, and
+  // FORCE_STARTJOB ignores dependencies and runs them in no useful order.
+  // Starting the parent BOX is what runs a group in dependency order.
+  const multiRunHint = 'Start and Force Start work on one job. To run a group in dependency order, start its BOX.';
   const blockedReason = 'Real run history is imported, so simulated runs are disabled to avoid mixing generated data with it';
 
   // Status summary
@@ -471,11 +476,14 @@ const JobMonitor: React.FC = () => {
             {action.id === 'JOB_ON_HOLD' && <div className="toolbar-sep" />}
             <button
               className="toolbar-btn"
-              disabled={toolbarTargets.length === 0 || (runsBlocked && RUN_STARTING_IDS.includes(action.id))}
+              disabled={toolbarTargets.length === 0
+                || (RUN_STARTING_IDS.includes(action.id) && (runsBlocked || toolbarTargets.length > 1))}
               onClick={() => handleToolbarAction(action.id)}
-              title={runsBlocked && RUN_STARTING_IDS.includes(action.id)
+              title={RUN_STARTING_IDS.includes(action.id) && runsBlocked
                 ? blockedReason
-                : toolbarTargets.length > 1 ? `${action.label} (${toolbarTargets.length} jobs)` : action.label}
+                : RUN_STARTING_IDS.includes(action.id) && toolbarTargets.length > 1
+                  ? multiRunHint
+                  : toolbarTargets.length > 1 ? `${action.label} (${toolbarTargets.length} jobs)` : action.label}
             >
               <span>{action.icon}</span>
               <span>{action.label}</span>
@@ -695,10 +703,19 @@ const JobMonitor: React.FC = () => {
           {contextMenu.targets.length > 1 && (
             <div className="context-menu-item disabled">{contextMenu.targets.length} jobs selected</div>
           )}
-          <div className={`context-menu-item${runsBlocked ? ' disabled' : ''}`} title={runsBlocked ? blockedReason : undefined}
-            onClick={() => !runsBlocked && handleCtxAction('STARTJOB')}>▶ Start Job</div>
-          <div className={`context-menu-item${runsBlocked ? ' disabled' : ''}`} title={runsBlocked ? blockedReason : undefined}
-            onClick={() => !runsBlocked && handleCtxAction('FORCE_STARTJOB')}>▶▶ Force Start</div>
+          {(() => {
+            const multi = contextMenu.targets.length > 1;
+            const off = runsBlocked || multi;
+            const why = runsBlocked ? blockedReason : multi ? multiRunHint : undefined;
+            return (
+              <>
+                <div className={`context-menu-item${off ? ' disabled' : ''}`} title={why}
+                  onClick={() => !off && handleCtxAction('STARTJOB')}>▶ Start Job</div>
+                <div className={`context-menu-item${off ? ' disabled' : ''}`} title={why}
+                  onClick={() => !off && handleCtxAction('FORCE_STARTJOB')}>▶▶ Force Start</div>
+              </>
+            );
+          })()}
           <div className="context-menu-sep" />
           <div className="context-menu-item danger" onClick={() => handleCtxAction('KILLJOB')}>■ Kill Job</div>
           {!dryRunOnly && (

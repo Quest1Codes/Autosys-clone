@@ -53,10 +53,13 @@ const SendEventModal: React.FC<Props> = ({ jobNames, initialEvent = 'STARTJOB', 
   }, [dryRun]);
 
   const isDestructive = DESTRUCTIVE.includes(selectedEvent);
-  const blocked = runsBlocked && RUN_STARTING.includes(selectedEvent);
+  const many = jobNames.length > 1;
+  // Defence in depth: the page already keeps Start / Force Start away from a
+  // multi-job selection, but this dialog is the last place to say no.
+  const needsOneJob = many && RUN_STARTING.includes(selectedEvent);
+  const blocked = (runsBlocked && RUN_STARTING.includes(selectedEvent)) || needsOneJob;
   const needsConfirm = isDestructive && !confirmed;
   const canSubmit = !needsConfirm && !blocked;
-  const many = jobNames.length > 1;
 
   const handleSubmit = async () => {
     setLoading(true);
@@ -96,8 +99,8 @@ const SendEventModal: React.FC<Props> = ({ jobNames, initialEvent = 'STARTJOB', 
             <select className="wcc-select" style={{ height: 26, fontSize: 12 }}
               value={selectedEvent} onChange={handleEventChange}>
               {events.map(ev => (
-                <option key={ev} value={ev} disabled={runsBlocked && RUN_STARTING.includes(ev)}>
-                  {ev}{runsBlocked && RUN_STARTING.includes(ev) ? ' (unavailable)' : ''}
+                <option key={ev} value={ev} disabled={RUN_STARTING.includes(ev) && (runsBlocked || many)}>
+                  {ev}{RUN_STARTING.includes(ev) && (runsBlocked || many) ? ' (unavailable)' : ''}
                 </option>
               ))}
             </select>
@@ -108,7 +111,15 @@ const SendEventModal: React.FC<Props> = ({ jobNames, initialEvent = 'STARTJOB', 
             {many && ` Sent to each of the ${jobNames.length} selected jobs.`}
           </div>
 
-          {blocked && (
+          {needsOneJob && (
+            <div className="modal-warning">
+              Start and Force Start work on one job at a time: sent to a set of jobs, a job
+              whose upstream has not succeeded is silently skipped. To run a group in
+              dependency order, start its BOX.
+            </div>
+          )}
+
+          {runsBlocked && RUN_STARTING.includes(selectedEvent) && (
             <div className="modal-warning">
               Real run history has been imported for this estate, so simulated runs are
               disabled to avoid mixing generated data with it. Clear the estate and
@@ -136,7 +147,7 @@ const SendEventModal: React.FC<Props> = ({ jobNames, initialEvent = 'STARTJOB', 
             className={`wcc-btn ${isDestructive ? 'wcc-btn-danger' : 'wcc-btn-primary'}`}
             onClick={handleSubmit}
             disabled={!canSubmit || loading}
-            title={needsConfirm ? 'Confirm the checkbox above first' : blocked ? 'Unavailable: real run history is imported' : undefined}
+            title={needsConfirm ? 'Confirm the checkbox above first' : blocked ? 'Unavailable for this selection' : undefined}
           >
             {loading ? 'Sending…' : 'Send Event'}
           </button>
