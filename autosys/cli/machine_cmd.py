@@ -94,9 +94,9 @@ def machine_register(
 
     If MACHINE_NAME already exists, updates host, port, and description.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys machine register etl-server-01 --host 10.0.1.10 --port 7520
         Registered: etl-server-01  →  10.0.1.10:7520
     """
@@ -124,9 +124,9 @@ def machine_list() -> None:
     """
     List all registered System Agents with their health status.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys machine list
         Machine          Status    Host               Port   Last Heartbeat
         etl-server-01    UP        10.0.1.10          7520   2026-06-29 06:01
@@ -183,9 +183,9 @@ def machine_check(machine_name: str, timeout: float) -> None:
     Updates the machine's ``status`` and ``last_heartbeat`` in the DB.
     Exits with code 1 if the machine is DOWN or not registered.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys machine check etl-server-01
         etl-server-01  UP   10.0.1.10:7520   active_jobs=[]   uptime=42.3s
     """

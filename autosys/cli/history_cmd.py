@@ -62,17 +62,19 @@ def history_import(file: Path, declared_timezone: str | None, on_conflict: str) 
     Rows for a job not in the current JIL are counted and reported, never
     silently dropped or imported against a job that doesn't exist.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys history import fidelity_runs_2026q3.csv --timezone America/New_York
         Importing fidelity_runs_2026q3.csv ...
 
+    \b
           format: csv  encoding: utf-8
           207,412 rows read, 206,988 loaded, 318 skipped, 106 duplicate
           1,842 of 1,901 jobs covered
           window: 2026-07-01 .. 2026-09-30
 
+    \b
         status: OK  (import_id=4)
     """
     _console.print(f"Importing [bold]{file.name}[/bold] ...\n")

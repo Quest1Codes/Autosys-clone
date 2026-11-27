@@ -317,13 +317,14 @@ def analyze(
       - Total effort estimate including platform, testing, PM, and training
         overheads (20% / 30% / 15% / 10%)
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         # Load the financial JIL inventory first
         $ autosys jil import jil_files/00_global_variables.jil
         $ for f in jil_files/*.jil; do autosys jil import "$f"; done
 
+    \b
         # Run the full assessment
         $ autosys analyze --export assessment.csv
         $ autosys analyze --summary
@@ -381,9 +382,9 @@ def migration_report(
     history, then combines structural JIL signals (A1-A10) with the
     complexity scoring model to produce a comprehensive assessment.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys jil import jil_files/*.jil
         $ autosys migration-report --cycles 20 --export migration.csv
     """

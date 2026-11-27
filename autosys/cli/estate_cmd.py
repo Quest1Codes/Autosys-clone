@@ -50,12 +50,13 @@ def estate_clear(yes: bool) -> None:
 
     Without --yes, reports the current job count and does nothing.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys estate clear
         297 job(s) would be removed. Pass --yes to actually remove them.
 
+    \b
         $ autosys estate clear --yes
         Removed 297 job(s).
     """

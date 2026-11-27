@@ -72,11 +72,12 @@ def box_status(box_name: str) -> None:
     Displays job name, type, status, condition, and machine in a table.
     Useful for quickly seeing which step of a workflow is blocked.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys box status demo_etl_box
 
+    \b
         Box: demo_etl_box  [RUNNING]
         ┌─ Job Name ──────────────────┬─ Type ─┬─ Status ──┬─ Condition ─────────────────┐
         │ check_source_ready          │ CMD    │ SUCCESS   │                             │
@@ -151,9 +152,9 @@ def box_tree(box_name: str, depth: int) -> None:
     first, then jobs whose conditions reference those jobs.  Each node
     shows status with colour.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys box tree demo_etl_box
         demo_etl_box [RUNNING]
         ├── check_source_ready [SUCCESS]

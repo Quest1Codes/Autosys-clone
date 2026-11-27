@@ -170,9 +170,9 @@ def autorep(
     """
     Display a job, machine, or global-variable status report.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys autorep -J %
         $ autosys autorep -J demo_etl_box -L 0
         $ autosys autorep -J extract_sales -q

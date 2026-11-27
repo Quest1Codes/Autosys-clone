@@ -77,9 +77,9 @@ def scheduler_start(poll_interval: float, dry_run: bool, auto_complete: bool) ->
     condition evaluation, alarms) without needing any System Agents running.
     This is the recommended mode for migration analysis.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys scheduler start --dry-run
         Event Processor starting [DRY-RUN] (poll interval: 1.0s)
         ^C  Stopped.
@@ -138,15 +138,17 @@ def scheduler_run_once(auto_complete: bool, quiet: bool) -> None:
     Useful for debugging, testing, or cron-based scheduling.
     The jobs' final statuses are shown after processing.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys scheduler run-once
         Processing pending events...
 
+    \b
           STARTJOB  →  check_source_ready     INACTIVE → SUCCESS
           SET_GLOBAL → RUN_DATE = 20260625
 
+    \b
         1 event(s) processed.
     """
     processor = EventProcessor(auto_complete=auto_complete)
@@ -198,9 +200,9 @@ def scheduler_status() -> None:
 
     Displays the count of pending events and the distribution of job statuses.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys scheduler status
         Pending events:    2
         Jobs by status:
@@ -288,9 +290,9 @@ def scheduler_serve(port: int, host: str, poll_interval: float, dry_run: bool,
     it easy to walk through every BOX in the WCC dashboard during migration
     analysis.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys scheduler serve --port 9000 --dry-run
         AutoSys App Server starting on http://0.0.0.0:9000  [DRY-RUN]
         ^C  Stopped.
@@ -360,9 +362,9 @@ def scheduler_wcc(host: str, port: int) -> None:
     It provides a live job grid, D3 dependency graphs, alarm console, and
     run history viewer.
 
-    Example
-    -------
-    \\b
+    Example:
+
+    \b
         $ autosys scheduler wcc --port 8080
         AutoSys WCC Dashboard starting on http://0.0.0.0:8080
         Open: http://localhost:8080
