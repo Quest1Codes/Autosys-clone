@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
@@ -28,7 +28,7 @@ from autosys.app_server.schemas import (
     JobResponse, JobDetailResponse,
     SendEventRequest, SendEventResponse,
 )
-from autosys.db.repository import jobs as job_repo, events as event_repo
+from autosys.db.repository import jobs as job_repo, events as event_repo, runs as run_repo
 from autosys.models.event  import Event
 from autosys.models.job    import JobStatus
 
@@ -139,11 +139,16 @@ def get_job(
     return _row_to_detail(row)
 
 
+#: Events that make a job run, and so write a run row in dry-run mode.
+RUN_STARTING_EVENTS = {"STARTJOB", "FORCE_STARTJOB"}
+
+
 @router.post("/{job_name}/sendevent", response_model=SendEventResponse,
              status_code=status.HTTP_202_ACCEPTED)
 def sendevent(
     job_name: str,
     body:     SendEventRequest,
+    request:  Request,
     session:  Session     = Depends(get_session),
     user:     CurrentUser = Depends(get_current_user),
 ):
@@ -178,6 +183,28 @@ def sendevent(
         raise HTTPException(status_code=404, detail=f"Job '{job_name}' not found")
 
     event_type = body.event_type.upper()
+
+    # Real run history and simulated runs are kept apart (see the matching
+    # check in routers/history.py, which refuses an import once simulated rows
+    # exist). In dry-run mode STARTJOB / FORCE_STARTJOB complete instantly and
+    # are recorded as simulated runs, which would mix generated data into an
+    # estate whose risk numbers now rest on real history. Refused here, not
+    # only greyed out in the UI, so the API and CLI-driven clients get the same
+    # answer. Not applied to real-execution mode, where runs are genuine.
+    if (
+        event_type in RUN_STARTING_EVENTS
+        and getattr(request.app.state, "dry_run", True)
+        and run_repo.has_runs_from(session, "imported")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Real run history has been imported for this estate, so simulated runs "
+                "are disabled to avoid mixing generated data with it. Clear the estate "
+                "and re-import the JIL if you need simulated data instead."
+            ),
+        )
+
     event_kwargs: dict = dict(event_type=event_type, job_name=job_name, source="api")
     if event_type == "CHANGE_STATUS":
         if not body.attribute:

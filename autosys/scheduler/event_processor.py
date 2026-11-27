@@ -1263,6 +1263,13 @@ class EventProcessor:
         """
         import uuid
         from autosys.db.repository import runs as run_repo
+        # Backstop for the sendevent API check: a time trigger, a box cascade or
+        # an event queued from the CLI also reach here, and none of them may add
+        # generated rows to an estate that now has real imported history. The
+        # job still completes (status only); no run row is written.
+        if run_repo.has_runs_from(session, "imported"):
+            logger.debug("skip simulated run record for {!r}: real run history is imported", row.job_name)
+            return
         run_id = str(uuid.uuid4())
         run_secs = (
             self._failure_injector.estimated_run_secs(row)
