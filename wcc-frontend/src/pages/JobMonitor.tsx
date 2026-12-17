@@ -64,13 +64,16 @@ const HistoryCell: React.FC<{ h?: JobHistory }> = ({ h }) => {
   if (h.active_alarms > 0) out.push(badge(`${h.active_alarms} open alarm${h.active_alarms > 1 ? 's' : ''}`, '#CC0000',
     `${h.alarm_count} imported alarm(s), ${h.active_alarms} still open`));
   else if (h.alarm_count > 0) out.push(badge(`${h.alarm_count} alarm${h.alarm_count > 1 ? 's' : ''}`, '#888', 'Imported alarms, all handled'));
-  if (out.length === 0) {
-    return h.run_count > 0
-      ? <span style={{ color: '#888', fontSize: 10 }} title={`${h.run_count} imported run(s)`}>
-          {h.run_count} runs{h.observed_cadence ? ` · ${h.observed_cadence}` : ''}</span>
-      : <span style={{ color: '#CCC' }}>—</span>;
+  const cadence = h.run_count > 0
+    ? <span style={{ color: '#888', fontSize: 10 }} title={`${h.run_count} imported run(s)`}>
+        {h.run_count} runs{h.observed_cadence ? ` · ${h.observed_cadence}` : ''}</span>
+    : null;
+  if (h.alarm_history === 'none_listed' && h.run_count > 0) {
+    out.push(badge('no alarms listed', '#888',
+      'The imported alarm history has no alarm for this job. That holds only inside the alarm window, and only if the export covers every job.'));
   }
-  return <>{out}</>;
+  if (out.length === 0) return cadence ?? <span style={{ color: '#CCC' }}>—</span>;
+  return <>{out}{cadence}</>;
 };
 
 const RiskCell: React.FC<{ risk?: JobRisk }> = ({ risk }) => {

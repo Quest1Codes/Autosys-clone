@@ -201,10 +201,35 @@ const HistoryInsightsPanel: React.FC<Props> = ({ insights, onImport }) => {
                   <div style={{ fontWeight: 600, marginBottom: 2 }}>By type ({day(al.first_alarm)} .. {day(al.last_alarm)})</div>
                   <table className="wcc-table" style={{ fontSize: 11 }}>
                     <tbody>{(al.by_type ?? []).map(t => (
-                      <tr key={t.alarm_type}><td style={td}>{t.alarm_type}</td><td style={td}>{t.count}</td></tr>
+                      <tr key={t.alarm_type}><td style={td}>{t.alarm_type}</td><td style={td}>{t.count}</td>
+                        <td style={td}>{t.jobs != null ? `${t.jobs} job(s)` : ''}</td></tr>
                     ))}</tbody>
                   </table>
                 </div>
+                {(al.configured_vs_fired ?? []).length > 0 && (
+                  <div>
+                    <div style={{ fontWeight: 600, marginBottom: 2 }}
+                      title="Alerts set in the JIL against alerts that fired in the window. An alert that never fired is untested by this history, not proven safe.">
+                      Alerts set vs fired
+                    </div>
+                    <table className="wcc-table" style={{ fontSize: 11 }}>
+                      <thead><tr><th style={th}>Alert</th><th style={th}>Set on</th><th style={th}>Fired on</th>
+                        <th style={th}>Never fired</th><th style={th}>Alarms</th></tr></thead>
+                      <tbody>{(al.configured_vs_fired ?? []).map(c => (
+                        <tr key={c.alarm_type}>
+                          <td style={td} title={`JIL attribute: ${c.jil_attribute}`}>
+                            {c.alarm_type}{c.autosys_name !== c.alarm_type ? ` (${c.autosys_name})` : ''}
+                          </td>
+                          <td style={td}>{c.configured_jobs}</td>
+                          <td style={td}>{c.fired_jobs}</td>
+                          <td style={td}>{c.never_fired_jobs}</td>
+                          <td style={td}>{c.fired_count}{c.fired_without_config_jobs > 0
+                            ? ` (+${c.fired_without_config_jobs} job(s) with it off)` : ''}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                )}
                 <div>
                   <div style={{ fontWeight: 600, marginBottom: 2 }}>Noisiest jobs</div>
                   <table className="wcc-table" style={{ fontSize: 11 }}>

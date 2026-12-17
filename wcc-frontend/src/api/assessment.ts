@@ -19,6 +19,8 @@ export interface JobHistory {
   always_failing: boolean;
   alarm_count: number;
   active_alarms: number;
+  // "listed" | "none_listed" | "not_imported" | "" (not computed)
+  alarm_history: string;
 }
 
 export interface HistoryInsights {
@@ -50,7 +52,14 @@ export interface HistoryInsights {
     jobs_with_alarms?: number;
     first_alarm?: string | null;
     last_alarm?: string | null;
-    by_type?: { alarm_type: string; count: number }[];
+    by_type?: { alarm_type: string; autosys_name?: string; count: number; jobs?: number }[];
+    // Per alarm type: alerts set in the JIL against alerts that fired in the
+    // window. An alert that never fired is untested by this history.
+    configured_vs_fired?: {
+      alarm_type: string; autosys_name: string; jil_attribute: string;
+      configured_jobs: number; fired_jobs: number; never_fired_jobs: number;
+      fired_without_config_jobs: number; fired_count: number;
+    }[];
     noisiest_jobs?: { job_name: string; alarms: number; open: number }[];
     oldest_open?: { job_name: string; alarm_type: string; raised_at: string }[];
   };
@@ -82,6 +91,7 @@ export const getAssessmentSnapshot = async (): Promise<AssessmentSnapshot> => {
       dormancy_state: j.dormancy_state ?? '', dormancy_reason: j.dormancy_reason ?? '',
       dormancy_confidence: j.dormancy_confidence ?? '', always_failing: !!j.always_failing,
       alarm_count: j.alarm_count ?? 0, active_alarms: j.active_alarms ?? 0,
+      alarm_history: j.alarm_history ?? '',
     };
   }
   return { riskMap, history, insights: res.data.history_insights ?? null };
