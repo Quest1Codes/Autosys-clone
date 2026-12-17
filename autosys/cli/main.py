@@ -19,9 +19,9 @@ subcommand.  It:
 3.  Calls ``create_all_sync(drop_first=False)`` to ensure the schema exists
     (idempotent — safe to call on every invocation).
 
-This means operators can use any SQLite file they want simply by passing
-``--db sqlite:///path/to/custom.db`` or setting the env var, without
-touching any config file.
+This means operators can point at any PostgreSQL database simply by passing
+``--db postgresql://user:password@host:5432/dbname`` or setting the env var,
+without touching any config file.
 """
 
 from __future__ import annotations
@@ -66,9 +66,8 @@ _err     = Console(stderr=True)
     default=None,
     metavar="URL",
     help=(
-        "SQLAlchemy database URL.  "
-        "Defaults to $AUTOSYS_DB_URL or a local SQLite file.  "
-        "Example: sqlite:///./data/autosys.db"
+        "PostgreSQL database URL.  Required: set $AUTOSYS_DB_URL or pass this.  "
+        "Example: postgresql://autosys:password@localhost:5432/autosys"
     ),
 )
 @click.pass_context

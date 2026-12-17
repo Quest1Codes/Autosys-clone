@@ -168,7 +168,7 @@ class GetOutputRequest(BaseModel):
     The scheduler uses this for ``autosys jobs tail`` on output that was
     stored by a remote agent.  Typically the agent writes output directly
     to the shared DB, so this request is only needed when the DB is not
-    shared (Phase 7+ with PostgreSQL or separate SQLite files per agent).
+    shared (Phase 7+, with a separate database per agent).
     """
     type:      str = "get_output"
     run_id:    str

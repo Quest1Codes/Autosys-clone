@@ -71,8 +71,8 @@ def _now() -> datetime:
 # later from a session of its own. If the thread gets there before the
 # tick's transaction commits, its session genuinely cannot see the row yet
 # -- that's SQL transaction isolation, not a bug in either session, and no
-# amount of re-querying the SAME session works around it (SQLite's
-# snapshot is fixed once its transaction starts reading). A fresh session
+# amount of re-querying the SAME session works around it (a
+# transaction's snapshot is fixed once it starts reading). A fresh session
 # per attempt is what actually gets a fresh look. The race window is
 # whatever's left of the current tick after dispatch() returns -- at most
 # a handful of milliseconds even for a large estate post-V4 -- so this

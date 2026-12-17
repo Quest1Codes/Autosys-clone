@@ -61,8 +61,7 @@ MIN_OBSERVED_RUNS        = 10
 MIN_OBSERVED_WINDOW_DAYS = 7
 
 # Chunk size for the job_name IN clause. PostgreSQL caps a statement at 65535
-# bind parameters and SQLite's default SQLITE_MAX_VARIABLE_NUMBER is far
-# lower, so an estate-wide call (86K names) must not be one statement.
+# bind parameters, so an estate-wide call (86K names) must not be one statement.
 _IN_CHUNK = 900
 
 

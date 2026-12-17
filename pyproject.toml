@@ -27,7 +27,10 @@ dependencies = [
     # match shinro/apps/api's own exact pin (A1: one CVE report for the two
     # packages Shinro and this simulator both ship, not two).
     "sqlalchemy[asyncio] == 2.0.41",
-    "aiosqlite",           # async SQLite driver
+    # PostgreSQL drivers: the database is PostgreSQL only. asyncpg serves the
+    # async surface (scheduler, FastAPI), psycopg2 the sync one (CLI, tests).
+    "asyncpg",
+    "psycopg2-binary",
 
     # Transitive-only, pinned explicitly to force a patched version -- found
     # via Trivy carrying a known CVE (fixed upstream at 1.2.1) despite never
@@ -75,10 +78,6 @@ dev = [
     "pytest-cov",
     "ruff",
     "black",
-]
-pg = [
-    "asyncpg",
-    "psycopg2-binary",
 ]
 
 [project.scripts]

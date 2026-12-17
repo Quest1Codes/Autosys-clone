@@ -358,7 +358,7 @@ def scheduler_wcc(host: str, port: int) -> None:
     """
     Start the WCC (Workload Control Centre) web dashboard on port 8080.
 
-    The WCC reads directly from the same SQLite database as the scheduler.
+    The WCC reads directly from the same PostgreSQL database as the scheduler.
     It provides a live job grid, D3 dependency graphs, alarm console, and
     run history viewer.
 

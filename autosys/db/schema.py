@@ -80,8 +80,8 @@ class JobRow(Base):
     snapshot of the whole workload.
     """
     __tablename__ = "ujo_job"
-    # Free-text JIL attributes are Text, not String(n): SQLite ignores VARCHAR
-    # lengths but PostgreSQL enforces them, and real values exceed any fixed
+    # Free-text JIL attributes are Text, not String(n): PostgreSQL enforces
+    # VARCHAR lengths, and real values exceed any fixed
     # size (a 15-minute start_times list, a multi-host machine list, a long
     # box_success). An over-long value used to drop the whole job on the
     # client's PostgreSQL (audit ING-01). migrations.widen_columns() converts

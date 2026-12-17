@@ -28,8 +28,7 @@ DB access
 The agent server uses ``sync_session()`` to write run records and output
 lines directly to the shared database.  In Phase 6 both the Scheduler
 and the agent share the same ``AUTOSYS_DB_URL`` (e.g. a PostgreSQL server
-accessible from both machines).  The SQLite URL in tests points to the
-same file.
+accessible from both machines).
 
 Stopping the server
 -------------------
@@ -335,7 +334,7 @@ class AgentServer:
 
         The scheduler calls this when the client does ``autosys jobs tail``
         against a job that ran on this agent and the agent does not share the
-        same SQLite file as the scheduler.
+        same database as the scheduler.
 
         In Phase 6 (shared-DB mode) this is not needed — the tail command
         reads directly from the shared ``job_output`` table.  This handler

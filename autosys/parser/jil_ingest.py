@@ -255,18 +255,16 @@ _IMPORT_LOCK_KEY = 0x4A494C5F494D5054          # "JIL_IMPT"
 
 def _serialise_imports(session: Session) -> None:
     """
-    Make concurrent imports on PostgreSQL take turns (audit ING-08).
+    Make concurrent imports take turns (audit ING-08).
 
     Two imports touching the same jobs locked rows in opposite orders and
     deadlocked: 3,000 shared jobs from two threads took 1,512 s with 1,499
     deadlocks, and every deadlock victim's stanza ended ARCHIVE_ONLY. A
     transaction-scoped advisory lock lets one import's transaction finish
     before the other's starts writing. It is released at commit/rollback;
-    taking it again in the same transaction is a no-op. SQLite already allows
-    only one writer at a time.
+    taking it again in the same transaction is a no-op.
     """
-    if session.get_bind().dialect.name == "postgresql":
-        session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _IMPORT_LOCK_KEY})
+    session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _IMPORT_LOCK_KEY})
 
 
 def ingest_text(
@@ -698,7 +696,7 @@ def _connection_lost(exc: BaseException) -> bool:
     Checked via SQLAlchemy's own ``connection_invalidated`` flag (set when
     the dialect recognises the DBAPI error as a real disconnect), which is
     the cross-dialect-portable way to tell "the Postgres server went away"
-    or "this SQLite file just became unreadable" from "this stanza's data
+    or "this database just became unreachable" from "this stanza's data
     was bad" -- string-matching driver-specific error text would not
     generalise across dialects, or across a driver upgrade.
 

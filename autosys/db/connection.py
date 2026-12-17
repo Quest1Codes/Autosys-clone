@@ -1,9 +1,9 @@
 """
-Database connection and session management.
+Database connection and session management (PostgreSQL only).
 
 Provides two surfaces:
-  - Async (aiosqlite) — used by the Scheduler ACE daemon and FastAPI endpoints
-  - Sync  (regular SQLite) — used by CLI commands and tests
+  - Async (asyncpg)  — used by the Scheduler ACE daemon and FastAPI endpoints
+  - Sync  (psycopg2) — used by CLI commands and tests
 
 Both share the same SQLAlchemy metadata / schema so migrations only need
 to run once.
@@ -23,10 +23,14 @@ Usage (sync / CLI)
     with sync_session() as session:
         job = session.get(JobRow, "my_job")
 
+There is no default database: AUTOSYS_DB_URL must be set, to a
+``postgresql://user:password@host:5432/dbname`` URL. A silent default is how a
+developer ends up writing to the wrong database.
+
 Engine caching
 --------------
 Engines are cached *by URL* (not as module-level singletons) so that:
-  1. Different tests can use different SQLite files without interference.
+  1. Different tests can use different databases without interference.
   2. The AUTOSYS_DB_URL environment variable is read at *session open time*,
      not at module import time — allowing monkeypatch.setenv() to work.
 
@@ -38,11 +42,10 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager, contextmanager
-from pathlib import Path
 from typing import AsyncGenerator, Generator
 
 from loguru import logger
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -53,29 +56,20 @@ from autosys.db.schema import Base
 # Dialect helpers
 # ---------------------------------------------------------------------------
 
-def _current_db_url() -> str:
-    """Return the current sync DB URL (without async driver prefix)."""
-    return _get_db_url(async_=False)
+class DatabaseNotConfigured(RuntimeError):
+    """AUTOSYS_DB_URL is missing or is not a PostgreSQL URL."""
 
-def is_sqlite() -> bool:
-    """Return True if the configured database is SQLite."""
-    return "sqlite" in _current_db_url()
 
-def is_postgresql() -> bool:
-    """Return True if the configured database is PostgreSQL."""
-    url = _current_db_url()
-    return "postgresql" in url or "postgres" in url
+_EXAMPLE_URL = "postgresql://autosys:password@localhost:5432/autosys"
+
 
 def _pool_kwargs() -> dict:
     """
-    Return connection pool kwargs for PostgreSQL engines.
+    Return connection pool kwargs.
 
     Reads ``AUTOSYS_DB_POOL_SIZE`` (default 5) and
     ``AUTOSYS_DB_MAX_OVERFLOW`` (default 10) from the environment.
-    Returns an empty dict for SQLite (which uses StaticPool/NullPool).
     """
-    if is_sqlite():
-        return {}
     return {
         "pool_size": int(os.environ.get("AUTOSYS_DB_POOL_SIZE", "5")),
         "max_overflow": int(os.environ.get("AUTOSYS_DB_MAX_OVERFLOW", "10")),
@@ -88,38 +82,38 @@ def _pool_kwargs() -> dict:
 # Resolve DB URL
 # ---------------------------------------------------------------------------
 
-_DEFAULT_DB_PATH = Path(__file__).parents[2] / "data" / "autosys.db"
-
-
 def _get_db_url(async_: bool = True) -> str:
     """
-    Return the SQLAlchemy database URL, reading the env var at call time.
+    Return the SQLAlchemy database URL, reading AUTOSYS_DB_URL at call time.
 
-    Priority order:
-    1. AUTOSYS_DB_URL environment variable (allows tests to override)
-    2. Default path: <project_root>/data/autosys.db
+    Raises DatabaseNotConfigured, naming the variable and showing an example,
+    when it is unset or is not a PostgreSQL URL.
     """
-    raw = os.environ.get("AUTOSYS_DB_URL")
-    if raw:
-        if async_:
-            if raw.startswith("sqlite:///") and "aiosqlite" not in raw:
-                return raw.replace("sqlite:///", "sqlite+aiosqlite:///", 1)
-            elif raw.startswith("postgresql://") and "asyncpg" not in raw:
-                return raw.replace("postgresql://", "postgresql+asyncpg://", 1)
-        elif raw.startswith("postgresql://") and "+psycopg" not in raw:
-            # SQLAlchemy >= 2.1 changed the *default* DBAPI for a bare
-            # "postgresql://" URL from psycopg2 to psycopg (v3) -- pin it
-            # explicitly so this doesn't silently start failing ("No module
-            # named 'psycopg'") the moment SQLAlchemy resolves to 2.1+, since
-            # pyproject.toml only pins psycopg2-binary, not psycopg[binary].
-            return raw.replace("postgresql://", "postgresql+psycopg2://", 1)
-        return raw
-
-    _DEFAULT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    path_str = str(_DEFAULT_DB_PATH)
+    raw = os.environ.get("AUTOSYS_DB_URL", "").strip()
+    if not raw:
+        raise DatabaseNotConfigured(
+            "AUTOSYS_DB_URL is not set. Set it to a PostgreSQL URL, for example "
+            f"AUTOSYS_DB_URL={_EXAMPLE_URL} (or pass --db)."
+        )
+    if raw.startswith("postgres://"):
+        raw = "postgresql://" + raw[len("postgres://"):]
+    if not raw.startswith("postgresql"):
+        raise DatabaseNotConfigured(
+            f"AUTOSYS_DB_URL must be a PostgreSQL URL such as {_EXAMPLE_URL}; "
+            f"got {raw.split(':', 1)[0]!r}."
+        )
     if async_:
-        return f"sqlite+aiosqlite:///{path_str}"
-    return f"sqlite:///{path_str}"
+        if raw.startswith("postgresql://"):
+            return raw.replace("postgresql://", "postgresql+asyncpg://", 1)
+        return raw
+    if raw.startswith("postgresql://"):
+        # SQLAlchemy >= 2.1 changed the *default* DBAPI for a bare
+        # "postgresql://" URL from psycopg2 to psycopg (v3) -- pin it
+        # explicitly so this doesn't silently start failing ("No module
+        # named 'psycopg'") the moment SQLAlchemy resolves to 2.1+, since
+        # pyproject.toml only pins psycopg2-binary, not psycopg[binary].
+        return raw.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return raw
 
 
 # ---------------------------------------------------------------------------
@@ -138,7 +132,7 @@ def reset_engines() -> None:
 
     Call this in test teardown (or the test fixture's autouse cleanup) so
     that each test starts with a fresh connection pool pointing at the
-    correct database file.
+    correct database.
     """
     for eng in list(_sync_engines.values()):
         try:
@@ -168,15 +162,8 @@ def get_sync_engine():
         engine = create_engine(
             url,
             echo=os.environ.get("AUTOSYS_SQL_ECHO", "false").lower() == "true",
-            connect_args={"check_same_thread": False} if "sqlite" in url else {},
             **_pool_kwargs(),
         )
-        if "sqlite" in url:
-            @event.listens_for(engine, "connect")
-            def _set_sqlite_pragmas(dbapi_conn, _record):
-                dbapi_conn.execute("PRAGMA journal_mode=WAL;")
-                dbapi_conn.execute("PRAGMA foreign_keys=ON;")
-
         _sync_engines[url] = engine
         _sync_session_factories[url] = sessionmaker(
             bind=engine,
@@ -224,7 +211,6 @@ def get_async_engine():
         engine = create_async_engine(
             url,
             echo=os.environ.get("AUTOSYS_SQL_ECHO", "false").lower() == "true",
-            connect_args={"check_same_thread": False} if "sqlite" in url else {},
             **_pool_kwargs(),
         )
         _async_engines[url] = engine

@@ -4,8 +4,10 @@ Simulated operational-risk provider — fills the gap when a job has no history.
 `operational_risk.score_operational_risk` needs JobRunRow/AlarmRow history, and
 a freshly imported JIL has none.  This module produces that history by running
 the same dry-run machinery as `scheduler serve --dry-run` (see
-scheduler/simulation_runner.py) — but against a throwaway in-memory database
-seeded from a snapshot of the live job definitions, never the live DB itself.
+scheduler/simulation_runner.py) — but against a throwaway PostgreSQL schema
+(created in the same database, dropped when the run ends) seeded from a snapshot
+of the live job definitions, never the live tables themselves. The database role
+needs CREATE on the database for this.
 
 Why isolated rather than run in place
 --------------------------------------
@@ -39,13 +41,13 @@ import json
 import os
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from loguru import logger
-from sqlalchemy import create_engine, inspect as sa_inspect, select
+from sqlalchemy import create_engine, inspect as sa_inspect, select, text
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
 from autosys.analysis.operational_risk import RunStats, fetch_run_stats
 from autosys.db.schema import (
@@ -183,12 +185,20 @@ def _snapshot_key(snap: dict[str, list[dict[str, Any]]], cycles: int, seed: int)
 def _simulate(
     snap: dict[str, list[dict[str, Any]]], cycles: int, seed: int
 ) -> tuple[dict[str, RunStats], dict[str, Any]]:
+    from autosys.db.connection import _get_db_url, get_sync_engine
     from autosys.scheduler.simulation_runner import run_simulation
 
+    # A schema of its own in the live database: isolation without a second
+    # server or a file. search_path points the scratch engine at it, so the
+    # same models create their tables there and nothing touches the live ones.
+    schema = f"autosys_sim_{uuid.uuid4().hex[:16]}"
+    live = get_sync_engine()
+    with live.begin() as conn:
+        conn.execute(text(f'CREATE SCHEMA "{schema}"'))
     engine = create_engine(
-        "sqlite://",
-        poolclass=StaticPool,
-        connect_args={"check_same_thread": False},
+        _get_db_url(async_=False),
+        connect_args={"options": f"-csearch_path={schema}"},
+        pool_size=2, max_overflow=0, pool_pre_ping=True,
     )
     try:
         Base.metadata.create_all(engine)
@@ -204,6 +214,11 @@ def _simulate(
         return stats, summary
     finally:
         engine.dispose()
+        # The schema name is generated above, never input; DDL takes no bind
+        # parameters. Dropped on success and on failure.
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
+        with live.begin() as conn:
+            conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
 
 
 def _worker(

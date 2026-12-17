@@ -60,6 +60,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from loguru import logger
 from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -166,9 +167,8 @@ def _serialise_history_imports(session: Session) -> None:
     """Make concurrent run-history imports on PostgreSQL take turns, for the
     same reason jil_ingest._serialise_imports does -- see that docstring.
     A distinct lock key so this never contends with a JIL import."""
-    if session.get_bind().dialect.name == "postgresql":
-        session.execute(text("SELECT pg_advisory_xact_lock(:k)"),
-                        {"k": _HISTORY_IMPORT_LOCK_KEY})
+    session.execute(text("SELECT pg_advisory_xact_lock(:k)"),
+                    {"k": _HISTORY_IMPORT_LOCK_KEY})
 
 
 def _normalise_key(raw: str) -> str:
@@ -812,15 +812,7 @@ def _ingest_rows(
 def _flush_batch(session: Session, batch: list[dict], on_conflict: str) -> int:
     """INSERT a batch with ON CONFLICT on run_id; return how many rows were
     actually inserted (duplicates = len(batch) - this)."""
-    dialect = session.get_bind().dialect.name
-    if dialect == "postgresql":
-        from sqlalchemy.dialects.postgresql import insert as pg_insert
-        stmt = pg_insert(JobRunRow).values(batch)
-    elif dialect == "sqlite":
-        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-        stmt = sqlite_insert(JobRunRow).values(batch)
-    else:  # pragma: no cover -- only sqlite/postgresql are supported dialects
-        raise RuntimeError(f"unsupported dialect for run-history import: {dialect}")
+    stmt = pg_insert(JobRunRow).values(batch)
 
     if on_conflict == "replace":
         update_cols = {c: getattr(stmt.excluded, c) for c in

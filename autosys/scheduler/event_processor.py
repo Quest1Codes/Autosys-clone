@@ -496,7 +496,7 @@ class EventProcessor:
         Run the event processor as an async daemon.
 
         Each iteration:
-          1. Opens a sync session (SQLite has no async driver here).
+          1. Opens a sync session.
           2. Calls ``process_one_tick``.
           3. Commits the session.
           4. Sleeps for ``poll_interval`` seconds.

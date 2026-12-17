@@ -62,8 +62,7 @@ from autosys.db.schema import (
 from autosys.models.job import Job, parse_job
 from autosys.models.event import Event
 
-# Keep IN (...) lists under every backend's bind-parameter limit (SQLite's
-# historical default is 999).
+# Keep IN (...) lists well under PostgreSQL's 65,535 bind-parameter limit.
 _IN_CHUNK = 900
 
 
@@ -254,13 +253,10 @@ class JobRepository:
         ``new_name`` first, every dependent row is repointed at it (now
         valid, since ``new_name`` already exists), and only then is the
         ``old_name`` row -- now unreferenced -- deleted. This matters
-        because the "disable FK checking, rename the PK, re-enable it"
-        approach a raw PRAGMA/SET toggle below is a best-effort attempt at
-        (still made, for whatever direct callers outside a transaction it
-        still helps) is a silent no-op on SQLite when this runs inside an
-        open transaction or savepoint -- which every stanza does under the
-        tolerant JIL ingester's per-op isolation -- leaving FK checking ON
-        and the PK rename failing with a FOREIGN KEY constraint error.
+        because toggling FK checking off to rename the primary key needs
+        superuser on PostgreSQL, and is not possible inside the open
+        transaction or savepoint every stanza runs in under the tolerant JIL
+        ingester's per-op isolation.
         """
         row: Optional[JobRow] = session.get(JobRow, old_name)
         if row is None:

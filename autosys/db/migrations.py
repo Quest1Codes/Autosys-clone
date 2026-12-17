@@ -2,8 +2,8 @@
 Schema creation / migration helpers.
 
 In real AutoSys, the DBA runs a Broadcom-supplied script that creates all
-tables in Oracle or SQL Server.  This module does the same for our SQLite
-clone.
+tables in Oracle or SQL Server.  This module does the same for our
+PostgreSQL clone.
 
 Two entry points
 ----------------
@@ -72,7 +72,6 @@ def _add_missing_columns_conn(conn) -> list[str]:
     version of the schema (e.g. a stale Docker volume) would otherwise break
     on every new column.  Only nullable / defaulted columns can be added this
     way; NOT NULL columns without a default are skipped with a warning.
-    Works on SQLite and PostgreSQL.
     """
     insp = inspect(conn)
     existing_tables = set(insp.get_table_names())
@@ -113,8 +112,8 @@ def _add_missing_columns_conn(conn) -> list[str]:
             if not col.nullable and not (
                 col.default is not None and getattr(col.default, "is_scalar", False)
             ):
-                # Python-callable default (e.g. utcnow): SQLite forbids a
-                # non-constant DEFAULT in ADD COLUMN, so backfill instead.
+                # Python-callable default (e.g. utcnow) has no constant SQL
+                # DEFAULT to add the column with, so backfill instead.
                 # Same justification as the ADD COLUMN above: table.name and
                 # col.name are Base.metadata identifiers from db/schema.py,
                 # and the only value set is the SQL CURRENT_TIMESTAMP keyword.
@@ -179,14 +178,11 @@ def add_missing_columns(engine=None) -> list[str]:
 def _widen_columns_conn(conn) -> list[str]:
     """ALTER COLUMN ... TYPE for columns the model now declares wider.
 
-    PostgreSQL only: SQLite does not enforce VARCHAR lengths or integer widths,
-    so there is nothing to widen there. Only two conversions are made, both
-    lossless -- VARCHAR(n) to TEXT and INTEGER to BIGINT -- so existing data is
-    kept and nothing is ever narrowed (audit ING-01: databases created before
-    the JIL text columns became Text still reject long values).
+    Only two conversions are made, both lossless -- VARCHAR(n) to TEXT and
+    INTEGER to BIGINT -- so existing data is kept and nothing is ever narrowed
+    (audit ING-01: databases created before the JIL text columns became Text
+    still reject long values).
     """
-    if conn.dialect.name != "postgresql":
-        return []
     from sqlalchemy import BigInteger, Integer, String, Text as SAText
     insp = inspect(conn)
     existing_tables = set(insp.get_table_names())

@@ -55,6 +55,7 @@ from datetime import datetime, timedelta, timezone
 from typing import BinaryIO, Mapping, Optional
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from autosys.alarm_types import BROADCOM_ALARM_CODES, canonical_alarm_type
@@ -409,12 +410,9 @@ def ingest_alarm_history_stream(
 def _insert(session: Session, parsed: list[dict], rep: AlarmImportReport,
             on_conflict: str = "skip") -> None:
     """Idempotent bulk insert in batches sized by the value budget."""
-    from sqlalchemy.dialects.postgresql import insert as pg_insert
-    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-    ins = pg_insert if session.get_bind().dialect.name == "postgresql" else sqlite_insert
     for i in range(0, len(parsed), _BATCH_ROWS):
         batch = parsed[i:i + _BATCH_ROWS]
-        stmt = ins(AlarmRow).values(batch)
+        stmt = pg_insert(AlarmRow).values(batch)
         if on_conflict == "replace":
             stmt = stmt.on_conflict_do_update(
                 index_elements=["alarm_id"],
