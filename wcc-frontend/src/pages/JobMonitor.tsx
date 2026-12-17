@@ -13,7 +13,9 @@ import SendEventModal from '../components/SendEventModal';
 import JilImportModal from '../components/JilImportModal';
 import HistoryImportModal from '../components/HistoryImportModal';
 import { getHistoryCoverage, historyMode, isSimulationBlocked } from '../api/history';
-import { getJobRiskMap } from '../api/assessment';
+import { getAssessmentSnapshot } from '../api/assessment';
+import type { JobHistory, HistoryInsights } from '../api/assessment';
+import HistoryInsightsPanel from '../components/HistoryInsightsPanel';
 import type { JobRisk } from '../api/assessment';
 import type { HistoryCoverageResponse } from '../api/history';
 import type { Job, EventType, JobStatus } from '../types';
@@ -42,6 +44,33 @@ const RISK_SOURCE_ICON: Record<string, string> = {
 // in the provenance banner below).
 const RISK_SOURCE_LABEL: Record<string, string> = {
   observed: 'Real', observed_insufficient: 'Real (low)', simulated: 'Sim', none: '',
+};
+
+// Compact per-job history badges. Empty for a job with no imported runs and
+// no alarms; every badge's tooltip says why it is shown.
+const HistoryCell: React.FC<{ h?: JobHistory }> = ({ h }) => {
+  if (!h) return <span style={{ color: '#CCC' }}>—</span>;
+  const badge = (text: string, color: string, title: string) => (
+    <span key={text} title={title} style={{
+      marginRight: 4, padding: '0 4px', fontSize: 10, borderRadius: 2,
+      color, border: `1px solid ${color}`, whiteSpace: 'nowrap',
+    }}>{text}</span>
+  );
+  const out: React.ReactNode[] = [];
+  if (h.always_failing) out.push(badge('always fails', '#CC0000', `Every one of its ${h.run_count} imported runs failed`));
+  if (h.dormancy_state === 'likely_dormant') {
+    out.push(badge('dormant?', '#B8860B', `${h.dormancy_reason} (confidence: ${h.dormancy_confidence || 'n/a'})`));
+  }
+  if (h.active_alarms > 0) out.push(badge(`${h.active_alarms} open alarm${h.active_alarms > 1 ? 's' : ''}`, '#CC0000',
+    `${h.alarm_count} imported alarm(s), ${h.active_alarms} still open`));
+  else if (h.alarm_count > 0) out.push(badge(`${h.alarm_count} alarm${h.alarm_count > 1 ? 's' : ''}`, '#888', 'Imported alarms, all handled'));
+  if (out.length === 0) {
+    return h.run_count > 0
+      ? <span style={{ color: '#888', fontSize: 10 }} title={`${h.run_count} imported run(s)`}>
+          {h.run_count} runs{h.observed_cadence ? ` · ${h.observed_cadence}` : ''}</span>
+      : <span style={{ color: '#CCC' }}>—</span>;
+  }
+  return <>{out}</>;
 };
 
 const RiskCell: React.FC<{ risk?: JobRisk }> = ({ risk }) => {
@@ -161,8 +190,16 @@ const JobMonitor: React.FC = () => {
     getHistoryCoverage().then(setCoverage).catch(() => {});
   }, []);
   const [riskMap, setRiskMap] = useState<Record<string, JobRisk>>({});
+  const [jobHistory, setJobHistory] = useState<Record<string, JobHistory>>({});
+  const [insights, setInsights] = useState<HistoryInsights | null>(null);
+  // One report request feeds the Risk column, the History column and the
+  // insights panel.
   const loadRisk = useCallback(() => {
-    getJobRiskMap().then(setRiskMap).catch(() => {});
+    getAssessmentSnapshot().then(snap => {
+      setRiskMap(snap.riskMap);
+      setJobHistory(snap.history);
+      setInsights(snap.insights);
+    }).catch(() => {});
   }, []);
   // Transient highlight right after an import/run-all completes -- a real
   // import never touches live Status, so without this the table can look
@@ -562,6 +599,8 @@ const JobMonitor: React.FC = () => {
         );
       })()}
 
+      <HistoryInsightsPanel insights={insights} onImport={() => setShowHistoryImport(true)} />
+
       {/* Filter bar */}
       <div className="wcc-filter-bar">
         <span className="filter-label">Filter:</span>
@@ -622,6 +661,7 @@ const JobMonitor: React.FC = () => {
                   <SortTh col="job_type" label="Type" />
                   {!hideStatusColumn && <SortTh col="status" label="Status" />}
                   <th>Risk</th>
+                  <th title="What the imported run and alarm history says about this job">History</th>
                   <SortTh col="machine"  label="Machine" />
                   <SortTh col="last_start" label="Last Start" />
                   <SortTh col="last_end"   label="Last End" />
@@ -679,6 +719,7 @@ const JobMonitor: React.FC = () => {
                       <td><StatusBadge status={job.status} /></td>
                     )}
                     <td><RiskCell risk={riskMap[job.job_name]} /></td>
+                    <td><HistoryCell h={jobHistory[job.job_name]} /></td>
                     <td>{job.machine || '—'}</td>
                     <td style={{ fontFamily: 'monospace', fontSize: 10 }}>{job.last_start || '—'}</td>
                     <td style={{ fontFamily: 'monospace', fontSize: 10 }}>{job.last_end || '—'}</td>
