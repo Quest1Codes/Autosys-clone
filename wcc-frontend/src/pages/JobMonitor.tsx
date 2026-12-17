@@ -496,12 +496,8 @@ const JobMonitor: React.FC = () => {
         </button>
         {jobs.length > 0 && (
           <button className="toolbar-btn" onClick={() => setShowHistoryImport(true)}
-            disabled={!!coverage && coverage.jobs_with_dry_run_evidence > 0}
-            title={coverage && coverage.jobs_with_dry_run_evidence > 0
-              ? 'Run All Boxes has already generated simulated history for this estate — '
-                + 'importing real history now would mix the two'
-              : 'Import real run history'}>
-            📊 Import Run History
+            title="Import run history and/or alarm history (both optional)">
+            📊 Import History
           </button>
         )}
         <button className="toolbar-btn" onClick={handleRunAllBoxes}
@@ -756,9 +752,10 @@ const JobMonitor: React.FC = () => {
       {showHistoryImport && (
         <HistoryImportModal
           onClose={() => setShowHistoryImport(false)}
-          onImported={(nJobs) => {
+          onImported={(nJobs, what) => {
             loadJobs(); loadCoverage(); loadRisk();
-            showToast(`Imported real run history for ${nJobs} job(s) — see the Risk column`, 'success');
+            const kinds = [what.runs && 'run history', what.alarms && 'alarm history'].filter(Boolean).join(' and ');
+            showToast(`Imported real ${kinds} for ${nJobs} job(s) — see the Risk column`, 'success');
             setFlashGroup('real');
           }}
         />

@@ -35,7 +35,49 @@ export interface HistoryCoverageResponse {
   // genuine FORCE_STARTJOB, not a rolled-back preview) mutually exclusive.
   jobs_with_imported_evidence: number;
   jobs_with_dry_run_evidence: number;
+  alarms_imported?: number;
+  jobs_with_imported_alarms?: number;
+  alarms_open_at_export?: number;
+  alarms_window_start?: string | null;
+  alarms_window_end?: string | null;
 }
+
+export interface AlarmImportResponse {
+  status: 'OK' | 'WARN' | 'REJECTED' | string;
+  format: string;
+  encoding: string;
+  reject_reason: string;
+  n_rows_read: number;
+  n_rows_loaded: number;
+  n_rows_skipped: number;
+  n_rows_duplicate: number;
+  n_rows_unknown_job: number;
+  n_jobs: number;
+  n_open: number;
+  import_id: number | null;
+  window_start: string | null;
+  window_end: string | null;
+  issue_codes: Record<string, number>;
+  unknown_job_samples: string[];
+}
+
+// Same streaming rule as importHistory: the File goes in as-is. `intcodes` is
+// the client's optional ujo_intcodes export, which overrides the built-in
+// alarm and state names.
+export const importAlarms = (
+  file: File,
+  opts: { intcodes?: File | null; stateMap?: string; declaredTimezone?: string } = {}
+): Promise<AlarmImportResponse> => {
+  const form = new FormData();
+  form.append('file', file);
+  if (opts.intcodes) form.append('intcodes', opts.intcodes);
+  const params: Record<string, string> = {};
+  if (opts.declaredTimezone) params.declared_timezone = opts.declaredTimezone;
+  if (opts.stateMap) params.state_map = opts.stateMap;
+  return api
+    .post('/history/alarms/import', form, { params, headers: { 'Content-Type': undefined } })
+    .then((r: { data: AlarmImportResponse }) => r.data);
+};
 
 export type HistoryMode = 'none' | 'real' | 'dry_run' | 'mixed';
 
