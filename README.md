@@ -534,7 +534,8 @@ FastAPI application server exposing:
 | `/api/v1/jil/validate` | POST | Parse and validate JIL without importing |
 | `/api/v1/jil/import` | POST | Import JIL |
 | `/api/v1/history/import` | POST | Import real run history |
-| `/api/v1/history/coverage` | GET | How much of the estate has real run history |
+| `/api/v1/history/alarms/import` | POST | Import real alarm history (a `ujo_alarm` export; optional `intcodes` file, `state_map`, `on_conflict`) |
+| `/api/v1/history/coverage` | GET | How much of the estate has real run history, plus how many alarms were imported and the date range they cover |
 | `/api/v1/estate` | DELETE | Clear every imported job (admin) |
 | `/api/v1/assessment/report` | GET | Complexity report incl. migration signals; auto-simulates risk for jobs with no history |
 | `/api/v1/assessment/migration-report` | GET | Same, plus CSV; always simulates and blocks until done |
@@ -564,12 +565,36 @@ The Workload Control Centre is a React + TypeScript single-page app (`wcc-fronte
 The WCC backend (`autosys/wcc/app.py`) serves a JSON API + SSE stream consumed by the React frontend.
 
 **Real history and simulated runs never mix.** Once real run history has been imported
-(`autosys history import`, or *Import Run History* in the dashboard), a server running with
+(`autosys history import`, or *Import History* in the dashboard), a server running with
 `--dry-run` refuses `STARTJOB` and `FORCE_STARTJOB` with `409 Conflict`, the dashboard greys
 those actions out (and *Run All Boxes*), and the scheduler stops recording simulated run rows
 for time-triggered jobs. Kill, hold and ice events still work. The reverse also holds: history
 cannot be imported while simulated runs exist. To switch, run `autosys estate clear --yes` and
 re-import the JIL. A server running real execution (no `--dry-run`) is not affected.
+
+**Alarm history.** AutoSys keeps alarms in their own table (`ujo_alarm`), so they are a separate,
+optional import next to run history: *Import History* in the dashboard takes either file or both,
+and `autosys history import-alarms FILE` does the same from the command line. Import the JIL first;
+alarms for a job that is not in it are counted and left out.
+
+- Columns: `job_name`, `alarm_type` (or `alarm`; a number or a name), `raised_at` (or `alarm_time`;
+  epoch or ISO-8601), plus a state column (`status`/`state`) or a handled-time column
+  (`cleared_at`/`state_time`). `alarm_id`/`eoid` makes re-import safe. Free text and user names
+  (`message`, `event_comment`, `response`, `the_user`) are read and **not stored**.
+- **States are never guessed.** Text states (`OPEN`, `ACKNOWLEDGED`, `CLOSED`, `CLEARED`,
+  `RESOLVED`) work as they are. Numeric states are accepted only when the client's `ujo_intcodes`
+  export (`--intcodes`) or `--state-map` says what each number means; otherwise the whole file is
+  rejected and the unresolved values are named. Only `OPEN` counts as active.
+- Alarm names are those in Broadcom's *Alarms* reference (AutoSys 12.0). The simulator's names
+  for the same alarms (`ALARM_IF_FAIL`, `MAX_RUN_ALARM`, `MIN_RUN_ALARM`) are the canonical ones, so
+  an imported `JOBFAILURE` and a simulated `ALARM_IF_FAIL` are one alarm.
+- Every alarm carries a `source` (`imported`, `live`, `simulated`, `manual`, `unknown`). Only
+  real alarms (`imported`, plus `live` on a real-execution server) count toward risk; the dry-run
+  simulator's alarms never do, and the Alarm Console tags them *Simulated*.
+- The alarm export and the run export can cover different dates. `/history/coverage` and the
+  prescan report both windows, measured from the files.
+- Two or more open alarms make a job HIGH, so an export taken while alarms were open will raise
+  risk. The sample alarm files in `run_history_files/` are test data, not client evidence.
 
 ### Alarms & Notifications
 
@@ -665,10 +690,10 @@ Each job gets assessed on two orthogonal axes:
 | Risk | Criteria |
 |------|----------|
 | NO_DATA | No run history (not simulated) |
-| NONE | 0 failures, no alarms |
-| LOW | < 10% failure rate, few alarms |
-| MEDIUM | 10-25% failure rate or active alarms |
-| HIGH | > 25% failure rate or inherited from child |
+| NONE | Clean history, no alarms |
+| LOW | Below 10% failure rate; only cleared alarms or past retries |
+| MEDIUM | 10% or more failure rate, a high retry rate, or 1 active alarm |
+| HIGH | 30% or more failure rate, 2 or more active alarms, a manual termination, or inherited from a child |
 
 BOX jobs inherit the **worst risk** from their children (risk aggregation).
 
@@ -698,7 +723,7 @@ Query parameters:
 signals, `astronomer_mapping` and `risk_mitigation`) and the same `box_breakdown`, and it runs the
 simulation for you when it is needed:
 
-- Jobs that already have run history keep it (`risk_source: "history"`). Jobs with none get simulated
+- Jobs that already have run history keep it (`risk_source: "observed"`, or `"observed_insufficient"` when there are too few runs to score). Jobs with none get simulated
   history (`risk_source: "simulated"`); a job that never ran stays `"none"` / `NO_DATA`.
 - The simulation runs in the background against a throwaway in-memory copy of the job definitions, so the
   live DB (job statuses, event queue, run history) is never touched. It is cached per job set — importing
@@ -1997,7 +2022,8 @@ autosys jobs history <job> -n 10                  # last runs of a job
 autosys jobs tail <job> [-r <run_id>] [-n 50]     # captured output of a run
 autosys estate clear --yes                        # delete every imported job (without --yes: report only)
 autosys history import <file> [--timezone UTC] [--on-conflict skip|replace]
-autosys history coverage                          # how much of the estate has real run history
+autosys history import-alarms <file> [--intcodes <file>] [--state-map 1=OPEN,3=CLOSED] [--timezone UTC] [--on-conflict skip|replace]
+autosys history coverage                          # how much of the estate has real run and alarm history
 autosys autocal list|show|create|add|remove|delete|import|export
 ```
 

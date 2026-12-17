@@ -101,5 +101,30 @@ echo "job_name,status,start_time,end_time,exit_code,machine,attempt,run_id" > "$
 # failures/alarms (S22a). A failures-only feed can give us a failure
 # *count* but not a failure *rate* -- we would have no denominator.
 
+# ===========================================================================
+# Section D -- alarm history (OPTIONAL, separate file) -- UNVERIFIED
+# ===========================================================================
+# AutoSys keeps alarms in the ujo_alarm table, not in the run history above.
+# The importer (`autosys history import-alarms`) takes a second file with these
+# columns, as a header row:
+#
+#   alarm_id,alarm_type,raised_at,cleared_at,status,job_name
+#
+# (the raw ujo_alarm names -- eoid, alarm, alarm_time, state_time, state -- are
+# accepted too). Sketch only: this was not run against a real instance, and the
+# column names and the state numbers vary by AutoSys version.
+#
+#   SELECT eoid, alarm, alarm_time, state_time, state, job_name FROM ujo_alarm
+#   WHERE  alarm_time >= <epoch of START_DATE>;
+#
+# Two things to get right:
+#   * alarm is a NUMBER. Export ujo_intcodes (code, fld, text) as a second file
+#     and pass it with --intcodes so the numbers become names.
+#   * state is a NUMBER too, and AutoSys does not publish what each one means.
+#     The same ujo_intcodes export, or --state-map 1=OPEN,3=CLOSED, supplies it.
+#     The importer REJECTS a file whose state numbers it cannot resolve; it
+#     never guesses. Free text (event_comment, response) and user names need
+#     not be exported; the importer discards them.
+
 echo "Wrote header to $OUT -- fill in Section A, B or C above for your site," >&2
 echo "then send $OUT however you'd send any file (this needs no DB access on our end)." >&2
