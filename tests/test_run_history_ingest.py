@@ -4,6 +4,7 @@ handling, status/column aliasing, unknown-job routing, format detection,
 and the row-level failure modes documented there."""
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import io
 
 import pytest
@@ -17,7 +18,7 @@ from autosys.parser.run_history_ingest import ingest_run_history_stream
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_run_history.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection as _conn
     _conn.reset_engines()

@@ -1,6 +1,7 @@
 """Lossless, error-proof JIL ingestion (autosys.parser.jil_ingest)."""
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import codecs
 
 import pytest
@@ -14,7 +15,7 @@ from autosys.parser.jil_parser import JILParser
 
 @pytest.fixture
 def sf(tmp_path):
-    eng = create_engine(f"sqlite:///{tmp_path/'i.db'}")
+    eng = create_engine(new_db_url())
     Base.metadata.create_all(eng)
     return sessionmaker(eng, autoflush=False)
 

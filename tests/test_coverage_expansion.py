@@ -11,6 +11,7 @@ Targets uncovered code paths in:
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 from datetime import datetime
 from typing import Generator
 
@@ -34,7 +35,7 @@ from autosys.scheduler.event_processor import EventProcessor, _in_run_window
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_cov.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines()
     create_all_sync(drop_first=False)

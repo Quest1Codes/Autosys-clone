@@ -9,6 +9,7 @@ Tests:
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 from datetime import datetime
 
@@ -23,7 +24,7 @@ from autosys.engine.xinst_client import RemoteInstanceClient, resolve_xinst_cond
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_xinst.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines()
     create_all_sync(drop_first=False)

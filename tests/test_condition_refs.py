@@ -10,6 +10,7 @@ autosys.analysis.condition_refs.condition_job_refs.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 
 from autosys.analysis.condition_refs import condition_job_refs
@@ -79,7 +80,7 @@ def test_blast_radius_counts_short_form_dependents():
 
 
 def test_cross_box_detects_short_form_and_look_back(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'xb.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
     from autosys.analysis.migration_signals import cross_box_dependencies

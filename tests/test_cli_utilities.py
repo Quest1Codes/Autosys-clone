@@ -13,6 +13,7 @@ Coverage
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import uuid
 from datetime import timedelta
 
@@ -30,9 +31,9 @@ from autosys.timeutil import utcnow
 
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
-    """Each test gets its own fresh SQLite DB so tests don't interfere."""
+    """Each test gets its own fresh PostgreSQL database so tests don't interfere."""
     db_path = tmp_path / "test_cli_utilities.db"
-    url = f"sqlite:///{db_path}"
+    url = new_db_url()
     monkeypatch.setenv("AUTOSYS_DB_URL", url)
     reset_engines()
     create_all_sync(drop_first=False)

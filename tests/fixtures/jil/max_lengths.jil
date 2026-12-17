@@ -1,5 +1,5 @@
-/* Maximum-length values seen in real estates. SQLite ignores VARCHAR
-   lengths; PostgreSQL enforces them. Every job here must load fully on both. */
+/* Maximum-length values seen in real estates. PostgreSQL enforces VARCHAR
+   lengths. Every job here must load in full. */
 
 insert_job: LONG_BOX   job_type: BOX
 owner: svc_oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo@prdhost01

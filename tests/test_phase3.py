@@ -16,6 +16,7 @@ Coverage
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import os
 import tempfile
 from pathlib import Path
@@ -44,13 +45,13 @@ _DEMO_JIL = Path(__file__).parents[1] / "examples" / "demo_etl.jil"
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     """
-    Each test gets its own fresh SQLite DB so tests don't interfere.
+    Each test gets its own fresh PostgreSQL database so tests don't interfere.
 
     Sets AUTOSYS_DB_URL to a temp file, resets the engine cache so the
     new URL is picked up immediately, and creates the schema.
     """
     db_path = tmp_path / "test_autosys.db"
-    url = f"sqlite:///{db_path}"
+    url = new_db_url()
     monkeypatch.setenv("AUTOSYS_DB_URL", url)
     reset_engines()          # discard any previously cached engine
     create_all_sync(drop_first=False)

@@ -11,6 +11,7 @@ to test behaviour, not access).
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -18,7 +19,7 @@ from starlette.websockets import WebSocketDisconnect
 
 @pytest.fixture()
 def auth_env(tmp_path, oidc_env, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'wcc.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
     connection.reset_engines()

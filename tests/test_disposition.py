@@ -11,6 +11,7 @@ anything a direct upsert might paper over.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 
 from autosys.analysis.disposition import TargetAnswers, build_manifest, is_windows_shaped
@@ -23,7 +24,7 @@ from autosys.models.job import parse_job
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_disposition.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection as _conn
     _conn.reset_engines()

@@ -14,6 +14,7 @@ Covers:
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 from typing import Generator
 
 import pytest
@@ -23,7 +24,7 @@ from sqlalchemy.orm import Session
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_v4_scheduler_perf.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     from autosys.db import connection as _conn
     _conn.reset_engines()
     from autosys.db.migrations import create_all_sync

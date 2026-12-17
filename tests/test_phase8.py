@@ -16,13 +16,14 @@ Tests cover every router and the key behaviours of the App Server:
   TestEventBroadcaster      — unit tests for the broadcaster class
   TestStatusChangeBroadcast — EPS emits status-change events
 
-All tests use FastAPI's TestClient (sync) via an isolated SQLite DB fixture.
+All tests use FastAPI's TestClient (sync) via an isolated PostgreSQL database fixture.
 Auth defaults to enabled now, but this file's isolated_db fixture explicitly
 disables it (AUTOSYS_AUTH_ENABLED=false) so most tests don't need tokens;
 TestAuthRouter overrides that per-test to exercise the real auth path.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import os
 import uuid
 import asyncio
@@ -40,7 +41,7 @@ from sqlalchemy.orm import Session
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_phase8.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection as _conn
     _conn._sync_engine = None   # force fresh engine for each test

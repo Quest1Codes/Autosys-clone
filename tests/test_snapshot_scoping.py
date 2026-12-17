@@ -11,6 +11,7 @@ exist.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import random
 from datetime import datetime, timedelta
 from typing import Generator
@@ -32,7 +33,7 @@ _N = _IN_CHUNK * 2 + 37  # forces three IN chunks
 
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'scope.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection as _conn
     _conn.reset_engines()

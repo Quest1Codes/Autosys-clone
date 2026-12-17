@@ -1,3 +1,4 @@
+from tests.pgdb import new_db_url
 import asyncio
 import os
 import socket
@@ -65,7 +66,7 @@ def _start_agent_server(machine_name: str) -> _ServerHandle:
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test12.db"
-    url = f"sqlite:///{db_path}"
+    url = new_db_url()
     monkeypatch.setenv("AUTOSYS_DB_URL", url)
     reset_engines()
     create_all_sync(drop_first=False)
@@ -212,7 +213,7 @@ def test_phase12_end_to_end(agent_1, agent_2, app_server):
     # V1 removed POST /api/v1/jobs/{name}/sendevent (no client-facing
     # deployment should be able to force a job state change over the
     # network), so enqueue directly at the repo layer instead -- the test
-    # subprocess and this process share the same SQLite file (isolated_db),
+    # subprocess and this process share the same database (isolated_db),
     # and the subprocess's EPS (AUTOSYS_START_SCHEDULER=true) picks up
     # anything queued here on its next tick, exactly as it used to pick up
     # what the removed route enqueued.

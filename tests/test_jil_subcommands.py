@@ -11,6 +11,7 @@ Round-trip tests for every JIL directive:
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import textwrap
 from pathlib import Path
 
@@ -47,7 +48,7 @@ from sqlalchemy import select
 def fresh_db(tmp_path, monkeypatch):
     """Create a fresh in-memory DB for each test."""
     db_path = tmp_path / "test.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     reset_engines()
     with sync_session() as session:
         create_all_sync(session)

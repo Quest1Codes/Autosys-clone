@@ -20,6 +20,7 @@ These exercise the real dispatch pipeline (``AgentDispatch`` +
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import os
 import sys
 import time
@@ -92,7 +93,7 @@ def _output_lines(job_name):
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_cmd_attrs.db"
-    url = f"sqlite:///{db_path}"
+    url = new_db_url()
     monkeypatch.setenv("AUTOSYS_DB_URL", url)
     reset_engines()
     create_all_sync(drop_first=False)

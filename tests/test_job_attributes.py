@@ -11,6 +11,7 @@ Tests for 10 new JIL attributes + 2 existing (priority, timezone):
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import textwrap
 from click.testing import CliRunner
 
@@ -31,7 +32,7 @@ from autosys.parser.jil_writer import job_to_jil
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     reset_engines()
     with sync_session() as session:
         create_all_sync(session)

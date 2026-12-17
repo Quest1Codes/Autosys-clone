@@ -7,6 +7,7 @@ every removed job is archived first (same mechanism jil import
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 from click.testing import CliRunner
 from fastapi.testclient import TestClient
@@ -15,7 +16,7 @@ from sqlalchemy import select
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'api.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
@@ -29,7 +30,7 @@ def client(tmp_path, monkeypatch):
 
 @pytest.fixture()
 def auth_client(tmp_path, oidc_env, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'api_auth.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
     from autosys.app_server.main import create_app
@@ -136,7 +137,7 @@ class TestRoleEnforcement:
 
 class TestCLI:
     def test_without_yes_reports_and_does_nothing(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'cli.db'}")
+        monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
         from autosys.db.migrations import create_all_sync
         create_all_sync()
         _seed(4)
@@ -150,7 +151,7 @@ class TestCLI:
             assert len(job_repo.list_all(s)) == 4
 
     def test_with_yes_removes_everything(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'cli2.db'}")
+        monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
         from autosys.db.migrations import create_all_sync
         create_all_sync()
         _seed(4)

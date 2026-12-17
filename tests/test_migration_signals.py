@@ -1,6 +1,7 @@
 """Tests for JIL structural analysis modules (A1-A10)."""
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 from datetime import datetime
 
@@ -25,7 +26,7 @@ from autosys.analysis.migration_signals import (
 
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'test_signals.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines(); create_all_sync(); yield; reset_engines()
 

@@ -9,6 +9,7 @@ real subprocess dispatch on purpose.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 from types import SimpleNamespace
 
 import pytest
@@ -20,7 +21,7 @@ from autosys.safety import REAL_EXECUTION_ENV_VAR, RealExecutionRefused
 @pytest.fixture()
 def no_opt_in(monkeypatch, tmp_path):
     monkeypatch.delenv(REAL_EXECUTION_ENV_VAR, raising=False)
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'gate.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     return tmp_path
 
 

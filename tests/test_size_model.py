@@ -4,6 +4,7 @@ the single effort number Vishy called "blind and random".
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import datetime
 import random
 
@@ -22,7 +23,7 @@ from autosys.models.job import parse_job
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_size_model.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection as _conn
     _conn.reset_engines()

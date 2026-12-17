@@ -11,6 +11,7 @@ Tests for:
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import uuid
 from datetime import datetime
 
@@ -47,7 +48,7 @@ def _make_alarm_row(job_name: str = "test_job") -> AlarmRow:
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     reset_engines()
     with sync_session() as session:
         create_all_sync(session)

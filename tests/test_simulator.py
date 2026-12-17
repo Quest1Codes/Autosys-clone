@@ -1,6 +1,7 @@
 """Tests for simulator enhancements — S1-S6."""
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest, uuid
 from datetime import datetime
 
@@ -17,7 +18,7 @@ from autosys.notifications.alarm_manager import AlarmManager
 
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'test_sim.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines(); create_all_sync(); yield; reset_engines()
 

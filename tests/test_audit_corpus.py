@@ -18,6 +18,7 @@ dev/task6-simulator-audit/simulator-audit.md.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,7 @@ DISPOSITIONS = {"LOADED", "LOADED_WITH_WARNINGS", "ARCHIVE_ONLY", "QUARANTINED",
 
 @pytest.fixture()
 def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'corpus.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
     connection.reset_engines()

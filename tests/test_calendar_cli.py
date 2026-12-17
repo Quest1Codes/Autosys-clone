@@ -8,6 +8,7 @@ Plus repository methods: add_date, add_dates, remove_date
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import json
 import textwrap
 from click.testing import CliRunner
@@ -28,7 +29,7 @@ from autosys.db.schema import CalendarRow
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     reset_engines()
     with sync_session() as session:
         create_all_sync(session)

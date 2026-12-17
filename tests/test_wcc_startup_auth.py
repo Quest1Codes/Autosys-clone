@@ -13,13 +13,14 @@ secrets provably differed (wcc's hashed to sha256('') -- i.e. unset).
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 from click.testing import CliRunner
 
 
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     yield
 
 

@@ -14,6 +14,7 @@ PARSER-06  machines dropped node_name, type, opsys, max_load, factor, and
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import json
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -27,7 +28,7 @@ CORPUS = Path(__file__).parent / "fixtures" / "jil" / "audit_corpus"
 
 @pytest.fixture()
 def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'e.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
     connection.reset_engines()

@@ -7,6 +7,7 @@ schedule and the window actually imported -- retention differs per client.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import uuid
 from datetime import datetime, timedelta
 
@@ -24,7 +25,7 @@ T0 = datetime(2026, 1, 1, 9, 0, 0)
 
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'hi.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync

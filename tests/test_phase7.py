@@ -20,6 +20,7 @@ Coverage
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import textwrap
 import time
 from datetime import datetime
@@ -56,7 +57,7 @@ _DEMO_JIL = Path(__file__).parents[1] / "examples" / "demo_etl.jil"
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test7.db"
-    url = f"sqlite:///{db_path}"
+    url = new_db_url()
     monkeypatch.setenv("AUTOSYS_DB_URL", url)
     reset_engines()
     create_all_sync(drop_first=False)

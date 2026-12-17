@@ -1,41 +1,26 @@
 """
 Real job definitions must load fully on PostgreSQL (audit ING-01, ING-02).
 
-SQLite ignores VARCHAR lengths, so every other test passes no matter how long
-a value is. PostgreSQL -- what the client bundle runs -- enforces them, and an
-over-long value used to drop the job (ARCHIVE_ONLY / apply_failed) or, in the
-archive row, roll back the whole file. A single `autorep -J ALL -q` export is
-one file, so that was the whole estate.
+PostgreSQL enforces VARCHAR lengths, and real JIL values are long. An over-long
+value used to drop the job (ARCHIVE_ONLY / apply_failed) or, in the archive
+row, roll back the whole file. A single `autorep -J ALL -q` export is one
+file, so that was the whole estate.
 
-These tests need a real PostgreSQL. They run when AUTOSYS_TEST_PG_URL is set
-(the CI `postgres` job sets it) and are skipped otherwise. The database is
-dropped and recreated, so never point this at anything but a scratch DB.
+Runs on the PostgreSQL test fixture (tests/pgdb.py).
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
 from sqlalchemy import inspect, select, text
 
-PG_URL = os.environ.get("AUTOSYS_TEST_PG_URL")
-pytestmark = pytest.mark.skipif(not PG_URL, reason="AUTOSYS_TEST_PG_URL not set")
-
 FIXTURES = Path(__file__).parent / "fixtures" / "jil"
 
 
 @pytest.fixture()
-def pg(monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", PG_URL)
-    from autosys.db import connection
-    from autosys.db.migrations import create_all_sync
-    from autosys.db.schema import Base
-    connection.reset_engines()
-    Base.metadata.drop_all(connection.get_sync_engine())
-    create_all_sync()
-    yield connection
-    connection.reset_engines()
+def pg(pg_db):
+    return pg_db
 
 
 def _ingest(path: Path):

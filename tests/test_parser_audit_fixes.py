@@ -6,6 +6,7 @@ LOADED with no issue.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 from pathlib import Path
 
 import pytest
@@ -61,7 +62,7 @@ def test_repeated_single_value_attribute_is_flagged_not_silent():
 # --- PARSER-02: start_mins -------------------------------------------------
 
 def test_start_mins_survive_storage(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'm.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
     from autosys.db.schema import JobRow

@@ -2,8 +2,6 @@ import os
 import pytest
 from datetime import datetime, date
 
-os.environ.setdefault("AUTOSYS_DB_URL", "sqlite:///file::memory:?cache=shared&uri=true")
-
 from autosys.db.schema import JobRow, CalendarRow
 from autosys.models.calendar import Calendar
 from autosys.db.connection import sync_session
@@ -13,6 +11,8 @@ from autosys.scheduler.time_trigger import is_triggered
 @pytest.fixture(scope="session", autouse=True)
 def fresh_db():
     from autosys.db.migrations import create_all_sync
+    from tests.pgdb import new_db_url
+    os.environ["AUTOSYS_DB_URL"] = new_db_url(session_scoped=True)
     create_all_sync(drop_first=True)
 
 def test_calendar_repo_crud():

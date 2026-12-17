@@ -15,6 +15,7 @@ ING-03/08  PostgreSQL only: rename needed superuser; concurrent imports
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import json
 import os
 import threading
@@ -29,7 +30,7 @@ from sqlalchemy import select
 
 @pytest.fixture()
 def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'r.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync

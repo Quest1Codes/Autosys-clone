@@ -18,17 +18,14 @@ What is tested
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import json
 import os
-import tempfile
 from datetime import datetime, date, timedelta, timezone
 from autosys.timeutil import utcnow
 from pathlib import Path
 
 import pytest
-
-# Point at an in-memory SQLite DB for tests — must be set BEFORE any autosys import
-os.environ.setdefault("AUTOSYS_DB_URL", "sqlite:///file::memory:?cache=shared&uri=true")
 
 from autosys.models.enums import (
     AlarmType, DayOfWeek, EventSource, EventType,
@@ -57,14 +54,10 @@ from autosys.db.connection import sync_session
 
 @pytest.fixture(scope="session", autouse=True)
 def fresh_db():
-    """Create all tables once for the whole test session (in-memory SQLite)."""
-    # Use a file-based temp DB so sync and async engines share the same file
-    db_file = tempfile.mktemp(suffix=".db")
-    os.environ["AUTOSYS_DB_URL"] = f"sqlite:///{db_file}"
+    """One PostgreSQL database with all tables for the whole module."""
+    os.environ["AUTOSYS_DB_URL"] = new_db_url(session_scoped=True)
     create_all_sync(drop_first=False)
     yield
-    # Cleanup
-    Path(db_file).unlink(missing_ok=True)
 
 
 # ===========================================================================

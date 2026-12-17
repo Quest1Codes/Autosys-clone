@@ -8,6 +8,7 @@ TestBoxTraceAPI        — POST /api/v1/assessment/boxes/{box}/trace
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import os
 import unittest.mock
 from typing import Generator
@@ -25,7 +26,7 @@ from autosys.timeutil import utcnow
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_assessment.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection as _conn
     _conn.reset_engines()

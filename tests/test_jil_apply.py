@@ -6,6 +6,7 @@ that are parsed but not stored — through both the CLI and the REST API.
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import textwrap
 
 import pytest
@@ -20,7 +21,7 @@ from autosys.db.repository import jobs as job_repo
 
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 't.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines()
     create_all_sync(drop_first=False)

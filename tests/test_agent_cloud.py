@@ -1,6 +1,7 @@
 """Phase 15-16 — Agent Monitoring + Cloud & Airflow tests."""
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import json, pytest, uuid
 from datetime import datetime
 
@@ -13,7 +14,7 @@ from autosys.engine.cloud_integration import AirflowClient, CloudJobSubmitter
 
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'test_agent_cloud.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines(); create_all_sync(); yield; reset_engines()
 

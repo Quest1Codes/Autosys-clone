@@ -32,7 +32,7 @@ def stripped_tree(tmp_path_factory):
 def _run(root, code, env_extra=None):
     import os
     env = {**os.environ, "PYTHONPATH": str(root), "AUTOSYS_ALLOW_REAL_EXECUTION": "true",
-           "AUTOSYS_DB_URL": "sqlite://", **(env_extra or {})}
+           "AUTOSYS_DB_URL": "postgresql://nobody:x@127.0.0.1:1/none", **(env_extra or {})}
     return subprocess.run([sys.executable, "-c", textwrap.dedent(code)], env=env,
                           capture_output=True, text=True, cwd=str(root))
 

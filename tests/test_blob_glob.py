@@ -10,6 +10,7 @@ Tests:
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 from datetime import datetime
 
@@ -23,7 +24,7 @@ from autosys.models.enums import JobStatus
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_blob_glob.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines()
     create_all_sync(drop_first=False)

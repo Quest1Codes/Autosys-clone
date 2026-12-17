@@ -15,6 +15,7 @@ Tests for each specialized runner:
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import os
 import socket
 import threading
@@ -40,6 +41,7 @@ from autosys.db.migrations import create_all_sync
 from autosys.db.schema import JobRow, JobTypeRow
 from autosys.db.repository import jobs as job_repo
 from sqlalchemy import select
+from autosys.models.enums import JobStatus
 
 
 # ===========================================================================
@@ -49,7 +51,7 @@ from sqlalchemy import select
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     reset_engines()
     with sync_session() as session:
         create_all_sync(session)
@@ -70,7 +72,7 @@ def _make_job_row(
         job_type=job_type,
         command=command,
         machine=machine,
-        status="INACTIVE",
+        status=JobStatus.INACTIVE.value,
         **kwargs,
     )
     with sync_session() as session:

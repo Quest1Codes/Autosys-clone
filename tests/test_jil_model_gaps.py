@@ -1,8 +1,8 @@
 """Model / DB / writer layer gaps M1-M9 (see jil_lexer_gap_findings)."""
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import json
-import sqlite3
 
 import pytest
 from pydantic import ValidationError
@@ -21,7 +21,7 @@ from autosys.parser.jil_writer import job_to_jil, machine_to_jil
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'gaps.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     reset_engines()
     create_all_sync()
     yield tmp_path / "gaps.db"
@@ -132,34 +132,40 @@ class TestExtras:
 
 # ---------------- M2b ----------------
 class TestMigration:
-    def test_adds_missing_columns_keeps_rows(self, tmp_path, monkeypatch):
-        path = tmp_path / "old.db"
-        con = sqlite3.connect(path)
-        con.execute("CREATE TABLE ujo_job (job_name VARCHAR(255) PRIMARY KEY, "
-                    "job_type VARCHAR(16) NOT NULL, command TEXT)")
-        con.execute("INSERT INTO ujo_job VALUES ('old','CMD','ls')")
-        con.execute("CREATE TABLE ujo_machine (machine_name VARCHAR(255) PRIMARY KEY, "
-                    "host VARCHAR(255) NOT NULL, port INTEGER NOT NULL DEFAULT 7520, "
-                    "status VARCHAR(16) NOT NULL DEFAULT 'UNKNOWN')")
-        con.commit(); con.close()
-        monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{path}")
+    def test_adds_missing_columns_keeps_rows(self, monkeypatch):
+        from sqlalchemy import create_engine, inspect, text
+        url = new_db_url()
+        monkeypatch.setenv("AUTOSYS_DB_URL", url)
         reset_engines()
+        # A database created by an older release: the two tables with only
+        # the columns that release had.
+        eng = create_engine(url.replace("postgresql://", "postgresql+psycopg2://", 1))
+        with eng.begin() as c:
+            c.execute(text("DROP SCHEMA public CASCADE"))
+            c.execute(text("CREATE SCHEMA public"))
+            c.execute(text("CREATE TABLE ujo_job (job_name VARCHAR(255) PRIMARY KEY, "
+                           "job_type VARCHAR(16) NOT NULL, command TEXT)"))
+            c.execute(text("INSERT INTO ujo_job VALUES ('old','CMD','ls')"))
+            c.execute(text("CREATE TABLE ujo_machine (machine_name VARCHAR(255) PRIMARY KEY, "
+                           "host VARCHAR(255) NOT NULL, port INTEGER NOT NULL DEFAULT 7520, "
+                           "status VARCHAR(16) NOT NULL DEFAULT 'UNKNOWN')"))
         try:
             create_all_sync()
             create_all_sync()   # idempotent
-            con = sqlite3.connect(path)
-            cols = {r[1] for r in con.execute("PRAGMA table_info(ujo_job)")}
-            mcols = {r[1] for r in con.execute("PRAGMA table_info(ujo_machine)")}
+            insp = inspect(eng)
+            cols = {c["name"] for c in insp.get_columns("ujo_job")}
+            mcols = {c["name"] for c in insp.get_columns("ujo_machine")}
             assert {"extra_attrs_json", "n_retrys", "box_terminator", "created_at"} <= cols
             assert "members_json" in mcols
-            assert con.execute("SELECT job_name, command FROM ujo_job").fetchall() == [("old", "ls")]
-            con.close()
+            with eng.connect() as c:
+                assert c.execute(text("SELECT job_name, command FROM ujo_job")).fetchall() == [("old", "ls")]
             # and the ORM can now read/write the old-schema table
             with sync_session() as s:
                 job_repo.upsert(s, parse_job(_cmd(x="1")))
             with sync_session() as s:
                 assert job_repo.get(s, "j1").extra_attrs == {"x": "1"}
         finally:
+            eng.dispose()
             reset_engines()
 
 

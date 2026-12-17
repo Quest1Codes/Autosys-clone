@@ -22,6 +22,7 @@ CLI pipeline.
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import asyncio
 import socket
 import threading
@@ -33,6 +34,7 @@ import pytest
 from click.testing import CliRunner
 
 from autosys.agent.dispatch  import AgentDispatch
+from autosys.models.enums import JobStatus
 from autosys.agent.protocol  import (
     HeartbeatRequest, HeartbeatResponse,
     StatusRequest,
@@ -117,7 +119,7 @@ def _enqueue(event_type, job_name=None, **kwargs):
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test6.db"
-    url = f"sqlite:///{db_path}"
+    url = new_db_url()
     monkeypatch.setenv("AUTOSYS_DB_URL", url)
     reset_engines()
     create_all_sync(drop_first=False)
@@ -379,7 +381,7 @@ class TestRemoteDispatch:
                 session, "test-agent", agent_server.host, agent_server.port, status="UP"
             )
             row = job_repo.get_row(session, "rem_job")
-            row.status = "STARTING"
+            row.status = JobStatus.STARTING.value
             ok = RemoteDispatch().dispatch(session, row, machine_row)
         assert ok is True
         assert _wait_for_status("rem_job", "SUCCESS")

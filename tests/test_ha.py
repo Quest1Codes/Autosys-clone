@@ -10,6 +10,7 @@ Tests:
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import asyncio
 import os
 import uuid
@@ -34,7 +35,7 @@ from autosys.scheduler.ha import DistributedLock, SecondaryDB
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_ha.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines()
     create_all_sync(drop_first=False)
@@ -182,7 +183,7 @@ class TestSecondaryDB:
         assert status["configured"] is False
 
     def test_configured(self, fresh_db, monkeypatch):
-        monkeypatch.setenv("AUTOSYS_DB_URL_2", "sqlite:///tmp/secondary.db")
+        monkeypatch.setenv("AUTOSYS_DB_URL_2", "postgresql://autosys:x@secondary.invalid:5432/autosys")
         sec = SecondaryDB()
         assert sec.enabled is True
         status = sec.get_status()

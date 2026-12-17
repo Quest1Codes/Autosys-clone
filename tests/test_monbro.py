@@ -9,6 +9,7 @@ Tests:
 
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import json
 import os
 import uuid
@@ -24,16 +25,16 @@ from autosys.db.schema import (
     JobRow, MonitorRow, AlarmRow, EventQueueRow, JobRunRow, ReportRow,
 )
 from autosys.db.repository import jobs as job_repo, monitors as mon_repo
-from autosys.models.enums import JobStatus
 from autosys.engine.monitor_evaluator import (
     MonitorEvaluator, generate_job_report, generate_alarm_report,
 )
+from autosys.models.enums import JobStatus
 
 
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_monbro.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines()
     create_all_sync(drop_first=False)
@@ -341,20 +342,20 @@ class TestReportGeneration:
         with sync_session() as s:
             _make_job(s, "rpt_job")
             s.add(JobRunRow(
-                run_id=1, job_name="rpt_job", status="SUCCESS",
+                run_id=1, job_name="rpt_job", status=JobStatus.SUCCESS.value,
                 start_time=now - timedelta(hours=1),
                 end_time=now,
             ))
             s.add(JobRunRow(
-                run_id=2, job_name="rpt_job", status="FAILURE",
+                run_id=2, job_name="rpt_job", status=JobStatus.FAILURE.value,
                 start_time=now - timedelta(hours=2),
                 end_time=now - timedelta(hours=1),
             ))
             s.commit()
             report = generate_job_report(s, now - timedelta(days=1), now)
         assert report["total_runs"] == 2
-        assert report["by_status"].get("SUCCESS") == 1
-        assert report["by_status"].get("FAILURE") == 1
+        assert report["by_status"].get(JobStatus.SUCCESS.value) == 1
+        assert report["by_status"].get(JobStatus.FAILURE.value) == 1
 
     def test_alarm_report_empty(self, fresh_db):
         now = utcnow()

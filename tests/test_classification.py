@@ -9,6 +9,7 @@ research's own prototype took and that R7 flagged as a defect.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import collections
 import glob
 import os
@@ -25,7 +26,7 @@ _SAMPLE_FILES = sorted(glob.glob(os.path.join(_SAMPLES_DIR, "*.jil"))) if os.pat
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     db_path = tmp_path / "test_classification.db"
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{db_path}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection as _conn
     _conn.reset_engines()

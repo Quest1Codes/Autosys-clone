@@ -7,6 +7,7 @@ jobs (API) and the event processor stops recording simulated run rows
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,7 +16,7 @@ CSV = b"job_name,status,start_time,end_time\na,SU,2026-01-01T09:00:00Z,2026-01-0
 
 @pytest.fixture()
 def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'guard.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync

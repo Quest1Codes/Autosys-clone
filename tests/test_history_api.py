@@ -7,13 +7,14 @@ the route's response actually reflects the ingest report.
 """
 from __future__ import annotations
 
+from tests.pgdb import new_db_url
 import pytest
 from fastapi.testclient import TestClient
 
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'api.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
@@ -28,7 +29,7 @@ def client(tmp_path, monkeypatch):
 @pytest.fixture()
 def auth_client(tmp_path, oidc_env, monkeypatch):
     """Like `client`, but with real auth on -- for the role-check tests."""
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'api_auth.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     from autosys.db import connection
     from autosys.db.migrations import create_all_sync
     from autosys.app_server.main import create_app

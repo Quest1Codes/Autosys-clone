@@ -1,5 +1,6 @@
 """Phase 10 — User-Defined Job Types tests."""
 from __future__ import annotations
+from tests.pgdb import new_db_url
 import pytest
 from autosys.db.connection import sync_session, reset_engines
 from autosys.db.migrations import create_all_sync
@@ -7,7 +8,7 @@ from autosys.db.repository import job_types as jt_repo
 
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOSYS_DB_URL", f"sqlite:///{tmp_path / 'test_jt.db'}")
+    monkeypatch.setenv("AUTOSYS_DB_URL", new_db_url())
     monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
     reset_engines(); create_all_sync(); yield; reset_engines()
 
