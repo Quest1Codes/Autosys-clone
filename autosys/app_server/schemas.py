@@ -225,6 +225,7 @@ class AlarmResponse(BaseModel):
     raised_at:           datetime
     cleared_at:          Optional[datetime] = None
     cleared_by:          Optional[str] = None
+    source:              str = "unknown"
     active:              bool
 
     model_config = {"from_attributes": True}

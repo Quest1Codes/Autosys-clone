@@ -217,10 +217,12 @@ def fetch_run_stats(
             .where(AlarmRow.job_name.in_(chunk))
             .group_by(AlarmRow.job_name)
         )
+        if sources is not None:
+            # Alarms carry the same provenance tag as runs, so an imported
+            # estate is scored from the client's alarms, not this instance's.
+            alarm_stmt = alarm_stmt.where(AlarmRow.source.in_(sources))
         for job_name, active, cleared in session.execute(alarm_stmt):
-            # AlarmRow has no source/provenance column (alarm import is
-            # Phase 3 -- see dev/task10-productionization/04-simulator-flaws.md
-            # §5). Without this guard, a sources=("imported",) call would
+            # Without this guard, a sources=("imported",) call would
             # manufacture a RunStats(total_runs=0, ...) entry for every job
             # that has ANY alarm regardless of its run provenance, and that
             # phantom entry then wins a precedence merge against a correct

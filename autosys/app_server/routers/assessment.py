@@ -180,7 +180,7 @@ def _assess(
         coverage_pct               = round(jobs_observed / non_box_total, 4) if non_box_total else 0.0,
         min_runs_threshold         = MIN_OBSERVED_RUNS,
         min_window_days_threshold  = MIN_OBSERVED_WINDOW_DAYS,
-        alarms_observed            = any(st.alarms_observed for st in merged.values()),
+        alarms_observed            = any(st.alarms_observed for st in observed.values()),
     )
 
     signals = run_all_structural_analyses(session) if rows else {}
