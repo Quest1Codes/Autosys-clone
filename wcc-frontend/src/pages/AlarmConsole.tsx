@@ -103,7 +103,16 @@ const AlarmConsole: React.FC = () => {
                   {alarms.map(a => (
                     <tr key={a.alarm_id} className={a.active ? 'alarm-row-active' : ''}>
                       <td style={{ fontWeight: a.active ? 700 : 400 }}>{a.job_name}</td>
-                      <td>{a.alarm_type}</td>
+                      <td>
+                        {a.alarm_type}
+                        {a.source === 'simulated' && (
+                          <span title="Raised by the dry-run simulator, not by a real AutoSys"
+                            style={{
+                              marginLeft: 6, padding: '0 5px', fontSize: 9, borderRadius: 2,
+                              background: '#EEF1F6', color: '#555', border: '1px solid #D0D6E0',
+                            }}>Simulated</span>
+                        )}
+                      </td>
                       <td style={{ maxWidth: 280 }}>{a.message}</td>
                       <td style={{ fontFamily: 'monospace', fontSize: 10 }}>{a.raised_at || '—'}</td>
                       <td style={{ fontFamily: 'monospace', fontSize: 10 }}>{a.cleared_at || '—'}</td>

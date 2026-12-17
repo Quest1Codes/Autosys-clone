@@ -49,6 +49,8 @@ export interface Alarm {
   raised_at: string;
   cleared_at: string | null;
   cleared_by?: string;
+  // simulated | live | imported | manual | unknown (see AlarmRow.source)
+  source?: string;
   active: boolean;
 }
 
