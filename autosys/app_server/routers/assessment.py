@@ -170,6 +170,7 @@ def _assess(
         sources.setdefault(name, "simulated")
     sim.jobs_simulated = sum(1 for v in sources.values() if v == "simulated")
 
+    alarm_window = _alarm_window(session, ("imported",) if dry_run else ("imported", "live"))
     non_box_total = sum(1 for r in rows if (r.job_type or "").upper() != "BOX")
     jobs_observed = sum(1 for v in sources.values() if v == "observed")
     coverage = AssessmentCoverage(
@@ -184,6 +185,10 @@ def _assess(
         coverage_pct               = round(jobs_observed / non_box_total, 4) if non_box_total else 0.0,
         min_runs_threshold         = MIN_OBSERVED_RUNS,
         min_window_days_threshold  = MIN_OBSERVED_WINDOW_DAYS,
+        history_window_start       = min((s.first_run for s in observed.values() if s.first_run), default=None),
+        history_window_end         = max((s.last_run for s in observed.values() if s.last_run), default=None),
+        alarms_window_start        = alarm_window[0],
+        alarms_window_end          = alarm_window[1],
         alarms_observed            = any(st.alarms_observed for st in observed.values()),
     )
 
@@ -192,6 +197,13 @@ def _assess(
         rows, box, run_stats=merged, migration_signals=signals, risk_sources=sources,
     )
     return _Assessment(rows, results, compute_summary(results), signals, sim, coverage, mode)
+
+
+def _alarm_window(session: Session, sources: tuple[str, ...]):
+    """First and last raised time of the real alarms, or (None, None)."""
+    return session.execute(
+        select(func.min(AlarmRow.raised_at), func.max(AlarmRow.raised_at))
+        .where(AlarmRow.source.in_(sources))).one()
 
 
 def _workload(session: Session, a: _Assessment) -> AssessmentWorkload:
@@ -225,6 +237,9 @@ def _job_record(
         dormancy_state=facts.dormancy_state, dormancy_reason=facts.dormancy_reason,
         dormancy_confidence=facts.dormancy_confidence, always_failing=facts.always_failing,
         alarm_count=facts.alarm_count, active_alarms=facts.active_alarms,
+        alarm_history=facts.alarm_history, alarm_types=facts.alarm_types,
+        last_alarm_at=facts.last_alarm_at, oldest_open_alarm_at=facts.oldest_open_alarm_at,
+        alarms_per_100_runs=facts.alarms_per_100_runs,
     )
     return AssessmentJobRecord(**extra,
         job_name=a.job_name, job_type=a.job_type, box_name=a.box_name,

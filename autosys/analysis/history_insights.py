@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
+from typing import Callable, Optional
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
@@ -37,6 +37,7 @@ from autosys.analysis.cleanup_candidates import (
     has_retirement_language, is_test_or_dummy_named,
 )
 from autosys.analysis.operational_risk import _chunked
+from autosys.alarm_types import autosys_name
 from autosys.db.schema import AlarmRow, JobRow, JobRunRow
 from autosys.models.enums import JobStatus
 
@@ -230,6 +231,15 @@ class JobFacts:
     always_failing:    bool = False
     alarm_count:       int = 0
     active_alarms:     int = 0
+    # "listed" (alarms on file for this job), "none_listed" (alarm history was
+    # imported and has none for it, which is not proof none ever happened: it
+    # holds only inside the alarm window and only if the export covers every
+    # job), or "not_imported".
+    alarm_history:     str = ""
+    alarm_types:       dict = field(default_factory=dict)
+    last_alarm_at:     Optional[datetime] = None
+    oldest_open_alarm_at: Optional[datetime] = None
+    alarms_per_100_runs: Optional[float] = None
 
 
 @dataclass
@@ -269,51 +279,112 @@ class HistoryInsights:
         }
 
 
-def fetch_alarm_summary(
-    session: Session, sources: tuple[str, ...],
-) -> tuple[dict[str, tuple[int, int]], list[tuple[str, int]], tuple[Optional[datetime], Optional[datetime]]]:
-    """Per job ``(alarms, still_open)``, alarm counts by type, and the first/last
-    alarm time -- from real alarms only (the same provenance rule as runs)."""
+@dataclass
+class AlarmSummary:
+    """Real alarms, grouped, from one query: per job, per type, and the window."""
+    per_job:       dict[str, tuple[int, int]] = field(default_factory=dict)    # (alarms, still_open)
+    per_job_type:  dict[str, dict[str, int]] = field(default_factory=dict)
+    by_type:       list[tuple[str, int]] = field(default_factory=list)         # most frequent first
+    jobs_by_type:  dict[str, set] = field(default_factory=dict)
+    last_by_job:   dict[str, datetime] = field(default_factory=dict)
+    oldest_open_by_job: dict[str, datetime] = field(default_factory=dict)
+    first:         Optional[datetime] = None
+    last:          Optional[datetime] = None
+
+
+# The JIL attribute that switches each alert on, per canonical alarm type. An
+# alert that is configured is one the migration has to reproduce; whether it
+# ever fired in the window is what the alarm history adds.
+_ALERT_CONFIG: dict[str, tuple[str, Callable[[JobRow], bool]]] = {
+    "ALARM_IF_FAIL":       ("alarm_if_fail",       lambda r: bool(r.alarm_if_fail)),
+    "ALARM_IF_TERMINATED": ("alarm_if_terminated", lambda r: bool(r.alarm_if_terminated)),
+    "MAX_RUN_ALARM":       ("max_run_alarm",       lambda r: bool(r.max_run_alarm)),
+    "MIN_RUN_ALARM":       ("min_run_alarm",       lambda r: bool(r.min_run_alarm)),
+    "MUST_START_ALARM":    ("must_start_times",    lambda r: bool((r.must_start_times or "").strip())),
+    "MUST_COMPLETE_ALARM": ("must_complete_times", lambda r: bool((r.must_complete_times or "").strip())),
+    "MAX_RETRYS":          ("n_retrys",            lambda r: (r.n_retrys or 0) > 0),
+}
+
+
+def fetch_alarm_summary(session: Session, sources: tuple[str, ...]) -> AlarmSummary:
+    """Group the alarms from *sources* by job and type -- real alarms only (the
+    same provenance rule as runs)."""
     open_ = case((AlarmRow.cleared_at.is_(None), 1), else_=0)
-    per_job = {
-        name: (n or 0, int(o or 0))
-        for name, n, o in session.execute(
-            select(AlarmRow.job_name, func.count(), func.sum(open_))
-            .where(AlarmRow.source.in_(sources)).group_by(AlarmRow.job_name))
-    }
-    by_type = [(t, n) for t, n in session.execute(
-        select(AlarmRow.alarm_type, func.count().label("n"))
+    oldest = func.min(case((AlarmRow.cleared_at.is_(None), AlarmRow.raised_at), else_=None))
+    out = AlarmSummary()
+    type_totals: dict[str, int] = {}
+    for job, kind, n, still_open, last, first_open in session.execute(
+        select(AlarmRow.job_name, AlarmRow.alarm_type, func.count(), func.sum(open_),
+               func.max(AlarmRow.raised_at), oldest)
         .where(AlarmRow.source.in_(sources))
-        .group_by(AlarmRow.alarm_type).order_by(func.count().desc(), AlarmRow.alarm_type))]
-    window = session.execute(
+        .group_by(AlarmRow.job_name, AlarmRow.alarm_type)
+    ):
+        n, still_open = n or 0, int(still_open or 0)
+        total, opened = out.per_job.get(job, (0, 0))
+        out.per_job[job] = (total + n, opened + still_open)
+        out.per_job_type.setdefault(job, {})[kind] = n
+        out.jobs_by_type.setdefault(kind, set()).add(job)
+        type_totals[kind] = type_totals.get(kind, 0) + n
+        if job not in out.last_by_job or last > out.last_by_job[job]:
+            out.last_by_job[job] = last
+        if first_open is not None and (job not in out.oldest_open_by_job
+                                       or first_open < out.oldest_open_by_job[job]):
+            out.oldest_open_by_job[job] = first_open
+    out.by_type = sorted(type_totals.items(), key=lambda kv: (-kv[1], kv[0]))
+    out.first, out.last = session.execute(
         select(func.min(AlarmRow.raised_at), func.max(AlarmRow.raised_at))
         .where(AlarmRow.source.in_(sources))).one()
-    return per_job, by_type, window
+    return out
 
 
-def _alarm_block(session: Session, sources: tuple[str, ...]) -> tuple[dict, dict[str, tuple[int, int]]]:
-    per_job, by_type, (first, last) = fetch_alarm_summary(session, sources)
-    if not per_job:
+def _configured_vs_fired(rows: list[JobRow], summ: AlarmSummary) -> list[dict]:
+    """Per alarm type: how many jobs have the alert configured in the JIL, how
+    many of those fired in the window, and how many never did. An alert that
+    never fired is untested by this history, not proven safe."""
+    out = []
+    for kind, (attr, is_on) in _ALERT_CONFIG.items():
+        configured = {r.job_name for r in rows if is_on(r)}
+        fired = summ.jobs_by_type.get(kind, set())
+        if not configured and not fired:
+            continue
+        out.append({
+            "alarm_type": kind, "autosys_name": autosys_name(kind), "jil_attribute": attr,
+            "configured_jobs": len(configured),
+            "fired_jobs": len(fired & configured),
+            "never_fired_jobs": len(configured - fired),
+            "fired_without_config_jobs": len(fired - configured),
+            "fired_count": sum(summ.per_job_type.get(j, {}).get(kind, 0) for j in fired),
+        })
+    return out
+
+
+def _alarm_block(session: Session, sources: tuple[str, ...],
+                 rows: list[JobRow]) -> tuple[dict, AlarmSummary]:
+    summ = fetch_alarm_summary(session, sources)
+    if not summ.per_job:
         return ({"available": False,
                  "reason": "no alarm history imported: import the client's ujo_alarm export "
                            "(autosys history import-alarms) so risk can count alarms",
-                 }, per_job)
-    total = sum(n for n, _ in per_job.values())
-    open_total = sum(o for _, o in per_job.values())
-    noisiest = sorted(per_job.items(), key=lambda kv: (-kv[1][0], kv[0]))[:TOP_N]
+                 }, summ)
+    total = sum(n for n, _ in summ.per_job.values())
+    open_total = sum(o for _, o in summ.per_job.values())
+    noisiest = sorted(summ.per_job.items(), key=lambda kv: (-kv[1][0], kv[0]))[:TOP_N]
     open_rows = session.execute(
         select(AlarmRow.job_name, AlarmRow.alarm_type, AlarmRow.raised_at)
         .where(AlarmRow.source.in_(sources), AlarmRow.cleared_at.is_(None))
         .order_by(AlarmRow.raised_at).limit(50)).all()
     return ({
         "available": True, "reason": "",
-        "total": total, "open": open_total, "jobs_with_alarms": len(per_job),
-        "first_alarm": first, "last_alarm": last,
-        "window_days": _days_between(first, last) if first and last else 0,
-        "by_type": [{"alarm_type": t, "count": n} for t, n in by_type[:TOP_N]],
+        "total": total, "open": open_total, "jobs_with_alarms": len(summ.per_job),
+        "first_alarm": summ.first, "last_alarm": summ.last,
+        "window_days": _days_between(summ.first, summ.last) if summ.first and summ.last else 0,
+        "by_type": [{"alarm_type": t, "autosys_name": autosys_name(t), "count": n,
+                     "jobs": len(summ.jobs_by_type.get(t, ()))}
+                    for t, n in summ.by_type[:TOP_N]],
+        "configured_vs_fired": _configured_vs_fired(rows, summ),
         "noisiest_jobs": [{"job_name": j, "alarms": n, "open": o} for j, (n, o) in noisiest],
         "oldest_open": [{"job_name": j, "alarm_type": t, "raised_at": r} for j, t, r in open_rows],
-    }, per_job)
+    }, summ)
 
 
 def _cadence(runs_per_day: float) -> str:
@@ -349,7 +420,7 @@ def compute_history_insights(
     if not rows:
         out.reason = "no jobs"
         return out
-    out.alarms, alarm_by_job = _alarm_block(session, sources)
+    out.alarms, alarm_summ = _alarm_block(session, sources, rows)
 
     first, last = history_window(session, sources)
     if first is None or last is None:
@@ -412,7 +483,12 @@ def compute_history_insights(
 
     for name, a in in_scope.items():
         f = JobFacts()
-        f.alarm_count, f.active_alarms = alarm_by_job.get(name, (0, 0))
+        f.alarm_count, f.active_alarms = alarm_summ.per_job.get(name, (0, 0))
+        f.alarm_history = ("not_imported" if not out.alarms.get("available")
+                           else "listed" if f.alarm_count else "none_listed")
+        f.alarm_types = dict(alarm_summ.per_job_type.get(name, {}))
+        f.last_alarm_at = alarm_summ.last_by_job.get(name)
+        f.oldest_open_alarm_at = alarm_summ.oldest_open_by_job.get(name)
         st = state.get(name)
         if st:
             f.dormancy_state, f.dormancy_reason, f.dormancy_confidence = st
@@ -424,6 +500,9 @@ def compute_history_insights(
             if h.avg_secs is not None:
                 f.avg_run_minutes = round(h.avg_secs / 60, 2)
             f.always_failing = h.runs >= ALWAYS_FAILING_MIN_RUNS and h.failures == h.runs
+            if f.alarm_history == "listed":
+                # Informational only: the risk score does not use an alarm rate.
+                f.alarms_per_100_runs = round(100 * f.alarm_count / h.runs, 1)
             if f.always_failing:
                 failing.append({"job_name": name, "runs": h.runs, "failures": h.failures,
                                 "risk": a.risk, "box_name": a.box_name})

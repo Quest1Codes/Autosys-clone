@@ -47,10 +47,18 @@ Full contract: `autosys/parser/alarm_history_ingest.py` and `ALARM-HISTORY-PLAN.
 
 - Each job gains: `run_count`, `runs_per_day`, `observed_cadence`, `avg_run_minutes`,
   `dormancy_state`, `dormancy_reason`, `dormancy_confidence`, `always_failing`,
-  `alarm_count`, `active_alarms`.
+  `alarm_count`, `active_alarms`, and (alarm detail) `alarm_history`
+  (`listed` / `none_listed` / `not_imported`; blank when there is no real run history),
+  `alarm_types` (count per type), `last_alarm_at`, `oldest_open_alarm_at`,
+  `alarms_per_100_runs` (informational, never used in risk).
 - New block `history_insights`: `available`, `reason`, `window_*`, `evidence`,
   `dormancy`, `always_failing`, `long_running`, `most_frequent`,
   `schedule_mismatches`, `alarms`.
+- `alarms.by_type` adds `autosys_name` (e.g. `JOBFAILURE`) and `jobs`. New
+  `alarms.configured_vs_fired`: per alarm type, `configured_jobs` (from the JIL),
+  `fired_jobs`, `never_fired_jobs`, `fired_without_config_jobs`, `fired_count`. An alert
+  that never fired is untested by this history, not proven safe.
+- `coverage` adds `history_window_start/end` and `alarms_window_start/end`.
 - `migration-report` also gains the `workload` block it was missing.
 - CSV gains: `risk_source`, `run_count`, `observed_cadence`, `dormancy_state`,
   `always_failing`, `alarm_count`, `active_alarms`.

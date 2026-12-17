@@ -306,6 +306,16 @@ class AssessmentJobRecord(BaseModel):
     always_failing:      bool = False
     alarm_count:         int = 0
     active_alarms:       int = 0
+    # "listed" | "none_listed" | "not_imported" | "" (not computed: no real run
+    # history). "none_listed" means the imported alarm history has no alarm for
+    # this job, which holds only inside the alarm window and only if the export
+    # covers every job.
+    alarm_history:       str = ""
+    alarm_types:         dict[str, int] = {}
+    last_alarm_at:       Optional[datetime] = None
+    oldest_open_alarm_at: Optional[datetime] = None
+    # Informational; the risk score does not use an alarm rate.
+    alarms_per_100_runs: Optional[float] = None
 
 
 class AssessmentSummaryResponse(BaseModel):
@@ -404,6 +414,12 @@ class AssessmentCoverage(BaseModel):
     coverage_pct:               float = 0.0
     min_runs_threshold:         int = 0
     min_window_days_threshold:  int = 0
+    # Dates the real run and alarm exports cover, measured from the rows. The two
+    # can differ, so a missing alarm outside the alarm window is not evidence.
+    history_window_start:       Optional[datetime] = None
+    history_window_end:         Optional[datetime] = None
+    alarms_window_start:        Optional[datetime] = None
+    alarms_window_end:          Optional[datetime] = None
     # False means no alarm source (live or imported) contributed anywhere in
     # this estate -- every risk verdict is missing that signal. See
     # score_operational_risk's "alarm history not available" driver.

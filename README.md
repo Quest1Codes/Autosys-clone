@@ -612,8 +612,12 @@ alarms for a job that is not in it are counted and left out.
 - Every alarm carries a `source` (`imported`, `live`, `simulated`, `manual`, `unknown`). Only
   real alarms (`imported`, plus `live` on a real-execution server) count toward risk; the dry-run
   simulator's alarms never do, and the Alarm Console tags them *Simulated*.
-- The alarm export and the run export can cover different dates. `/history/coverage` and the
-  prescan report both windows, measured from the files.
+- The alarm export and the run export can cover different dates. `/history/coverage`, the
+  prescan and the report's `coverage` block all carry both windows, measured from the files.
+- In the report, `history_insights.alarms.configured_vs_fired` joins the alerts set in the JIL
+  (`alarm_if_fail`, `max_run_alarm`, ...) with the ones that fired, per alarm type, so the alerts
+  that actually fire are visible. Each job's `alarm_history` says `listed`, `none_listed` (the
+  import has none for it, which holds only inside the alarm window) or `not_imported`.
 - Two or more open alarms make a job HIGH, so an export taken while alarms were open will raise
   risk. The sample alarm files in `run_history_files/` are test data, not client evidence.
 

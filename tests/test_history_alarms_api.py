@@ -193,3 +193,82 @@ def test_report_alarm_block_counts_only_imported_alarms(client):
     al = client.get("/api/v1/assessment/report?simulate=false").json()["history_insights"]["alarms"]
     assert al["available"] and al["total"] == 2 and al["open"] == 1
     assert {t["alarm_type"] for t in al["by_type"]} == {"ALARM_IF_FAIL", "MAX_RUN_ALARM"}
+
+
+# --- configured vs fired, per-job breakdown, and the "no alarm" markers ---------
+
+def _seed_alert_estate():
+    """a: alarm_if_fail + max_run_alarm configured; b: alarm_if_fail only;
+    c: nothing configured. Imported runs for all three."""
+    from autosys.db.connection import sync_session
+    with sync_session() as s:
+        s.add(JobRow(job_name="a", job_type="CMD", alarm_if_fail=True, max_run_alarm=30))
+        s.add(JobRow(job_name="b", job_type="CMD", alarm_if_fail=True))
+        s.add(JobRow(job_name="c", job_type="CMD"))
+        s.commit()
+        for n in ("a", "b", "c"):
+            for d in range(12):
+                st = T0 + timedelta(days=d)
+                s.add(JobRunRow(run_id=str(uuid.uuid4()), job_name=n, status=JobStatus.SUCCESS.value,
+                                start_time=st, end_time=st + timedelta(seconds=60), duration_secs=60,
+                                run_date=st.strftime("%Y-%m-%d"), source="imported", retry_count=0))
+        s.commit()
+
+
+def _report(client):
+    return client.get("/api/v1/assessment/report?simulate=false").json()
+
+
+def test_configured_vs_fired_says_which_alerts_never_fired(client):
+    _seed_alert_estate()
+    # a: failure alarm fired twice (JOBFAILURE = 503); b: nothing; max-run on a fired once
+    _post(client, _csv(f"A1,503,{EPOCH},{EPOCH+60},CLOSED,a\n", f"A2,503,{EPOCH+3600},,OPEN,a\n",
+                       f"A3,510,{EPOCH+7200},{EPOCH+7300},CLOSED,a\n"))
+    cf = {x["alarm_type"]: x for x in _report(client)["history_insights"]["alarms"]["configured_vs_fired"]}
+    fail = cf["ALARM_IF_FAIL"]
+    assert (fail["configured_jobs"], fail["fired_jobs"], fail["never_fired_jobs"], fail["fired_count"]) == (2, 1, 1, 2)
+    assert fail["autosys_name"] == "JOBFAILURE" and fail["jil_attribute"] == "alarm_if_fail"
+    mx = cf["MAX_RUN_ALARM"]
+    assert (mx["configured_jobs"], mx["fired_jobs"], mx["never_fired_jobs"]) == (1, 1, 0)
+    assert "MIN_RUN_ALARM" not in cf            # neither configured nor fired
+
+
+def test_an_alarm_that_fired_without_being_configured_is_counted_separately(client):
+    _seed_alert_estate()
+    _post(client, _csv(f"A1,503,{EPOCH},,OPEN,c\n"))        # c has no alarm_if_fail
+    fail = {x["alarm_type"]: x for x in _report(client)["history_insights"]["alarms"]
+            ["configured_vs_fired"]}["ALARM_IF_FAIL"]
+    assert fail["fired_without_config_jobs"] == 1 and fail["fired_jobs"] == 0
+
+
+def test_by_type_carries_the_autosys_name_and_distinct_jobs(client):
+    _seed_alert_estate()
+    _post(client, _csv(f"A1,503,{EPOCH},,OPEN,a\n", f"A2,503,{EPOCH+60},,OPEN,b\n",
+                       f"A3,503,{EPOCH+120},,OPEN,b\n"))
+    top = _report(client)["history_insights"]["alarms"]["by_type"][0]
+    assert top == {"alarm_type": "ALARM_IF_FAIL", "autosys_name": "JOBFAILURE", "count": 3, "jobs": 2}
+
+
+def test_each_job_says_what_alarm_history_holds_for_it(client):
+    _seed_alert_estate()
+    assert {j["job_name"]: j["alarm_history"] for j in _report(client)["jobs"]} == {
+        "a": "not_imported", "b": "not_imported", "c": "not_imported"}
+    _post(client, _csv(f"A1,503,{EPOCH},{EPOCH+60},CLOSED,a\n", f"A2,510,{EPOCH+60},,OPEN,a\n"))
+    jobs = {j["job_name"]: j for j in _report(client)["jobs"]}
+    assert jobs["b"]["alarm_history"] == "none_listed" and jobs["b"]["alarm_types"] == {}
+    a = jobs["a"]
+    assert a["alarm_history"] == "listed"
+    assert a["alarm_types"] == {"ALARM_IF_FAIL": 1, "MAX_RUN_ALARM": 1}
+    assert a["last_alarm_at"].startswith("2026-01-01T09:01")
+    assert a["oldest_open_alarm_at"].startswith("2026-01-01T09:01")
+    assert a["alarms_per_100_runs"] == round(100 * 2 / 12, 1)
+    assert jobs["b"]["alarms_per_100_runs"] is None      # only given where alarms are listed
+
+
+def test_coverage_carries_both_windows(client):
+    _seed_alert_estate()
+    _post(client, _csv(f"A1,503,{EPOCH+86400},{EPOCH+86460},CLOSED,a\n"))
+    rep = _report(client)
+    cov = rep["coverage"]
+    assert cov["history_window_start"].startswith("2026-01-01") and cov["history_window_end"].startswith("2026-01-12")
+    assert cov["alarms_window_start"].startswith("2026-01-02") and cov["alarms_window_end"].startswith("2026-01-02")

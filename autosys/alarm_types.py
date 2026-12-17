@@ -47,6 +47,16 @@ _TO_SIMULATOR: dict[str, str] = {
     "JOBTERMINATED": "ALARM_IF_TERMINATED",
 }
 
+_FROM_SIMULATOR: dict[str, str] = {v: k for k, v in _TO_SIMULATOR.items()}
+
+
+def autosys_name(canonical: str) -> str:
+    """AutoSys's own name for a canonical alarm type (``ALARM_IF_FAIL`` ->
+    ``JOBFAILURE``), so a reader can map back to the client's system. Types the
+    two share are returned unchanged."""
+    return _FROM_SIMULATOR.get(canonical, canonical)
+
+
 # Longest value AlarmRow.alarm_type holds.
 MAX_LEN = 32
 
