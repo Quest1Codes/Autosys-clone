@@ -224,6 +224,7 @@ def _job_record(
         observed_cadence=facts.observed_cadence, avg_run_minutes=facts.avg_run_minutes,
         dormancy_state=facts.dormancy_state, dormancy_reason=facts.dormancy_reason,
         dormancy_confidence=facts.dormancy_confidence, always_failing=facts.always_failing,
+        alarm_count=facts.alarm_count, active_alarms=facts.active_alarms,
     )
     return AssessmentJobRecord(**extra,
         job_name=a.job_name, job_type=a.job_type, box_name=a.box_name,

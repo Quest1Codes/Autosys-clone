@@ -37,7 +37,7 @@ from autosys.analysis.cleanup_candidates import (
     has_retirement_language, is_test_or_dummy_named,
 )
 from autosys.analysis.operational_risk import _chunked
-from autosys.db.schema import JobRow, JobRunRow
+from autosys.db.schema import AlarmRow, JobRow, JobRunRow
 from autosys.models.enums import JobStatus
 
 # A job with no runs is only called dormant when the window covers at least
@@ -228,6 +228,8 @@ class JobFacts:
     dormancy_reason:   str = ""
     dormancy_confidence: str = ""
     always_failing:    bool = False
+    alarm_count:       int = 0
+    active_alarms:     int = 0
 
 
 @dataclass
@@ -246,6 +248,7 @@ class HistoryInsights:
     most_frequent: list[dict] = field(default_factory=list)
     schedule_mismatches: list[dict] = field(default_factory=list)
     schedule_mismatch_count: int = 0
+    alarms:        dict = field(default_factory=dict)
     job_facts:     dict[str, JobFacts] = field(default_factory=dict)
 
     def as_dict(self) -> dict:
@@ -262,7 +265,55 @@ class HistoryInsights:
             "long_running": self.long_running, "most_frequent": self.most_frequent,
             "schedule_mismatches": self.schedule_mismatches,
             "schedule_mismatch_count": self.schedule_mismatch_count,
+            "alarms": self.alarms,
         }
+
+
+def fetch_alarm_summary(
+    session: Session, sources: tuple[str, ...],
+) -> tuple[dict[str, tuple[int, int]], list[tuple[str, int]], tuple[Optional[datetime], Optional[datetime]]]:
+    """Per job ``(alarms, still_open)``, alarm counts by type, and the first/last
+    alarm time -- from real alarms only (the same provenance rule as runs)."""
+    open_ = case((AlarmRow.cleared_at.is_(None), 1), else_=0)
+    per_job = {
+        name: (n or 0, int(o or 0))
+        for name, n, o in session.execute(
+            select(AlarmRow.job_name, func.count(), func.sum(open_))
+            .where(AlarmRow.source.in_(sources)).group_by(AlarmRow.job_name))
+    }
+    by_type = [(t, n) for t, n in session.execute(
+        select(AlarmRow.alarm_type, func.count().label("n"))
+        .where(AlarmRow.source.in_(sources))
+        .group_by(AlarmRow.alarm_type).order_by(func.count().desc(), AlarmRow.alarm_type))]
+    window = session.execute(
+        select(func.min(AlarmRow.raised_at), func.max(AlarmRow.raised_at))
+        .where(AlarmRow.source.in_(sources))).one()
+    return per_job, by_type, window
+
+
+def _alarm_block(session: Session, sources: tuple[str, ...]) -> tuple[dict, dict[str, tuple[int, int]]]:
+    per_job, by_type, (first, last) = fetch_alarm_summary(session, sources)
+    if not per_job:
+        return ({"available": False,
+                 "reason": "no alarm history imported: import the client's ujo_alarm export "
+                           "(autosys history import-alarms) so risk can count alarms",
+                 }, per_job)
+    total = sum(n for n, _ in per_job.values())
+    open_total = sum(o for _, o in per_job.values())
+    noisiest = sorted(per_job.items(), key=lambda kv: (-kv[1][0], kv[0]))[:TOP_N]
+    open_rows = session.execute(
+        select(AlarmRow.job_name, AlarmRow.alarm_type, AlarmRow.raised_at)
+        .where(AlarmRow.source.in_(sources), AlarmRow.cleared_at.is_(None))
+        .order_by(AlarmRow.raised_at).limit(50)).all()
+    return ({
+        "available": True, "reason": "",
+        "total": total, "open": open_total, "jobs_with_alarms": len(per_job),
+        "first_alarm": first, "last_alarm": last,
+        "window_days": _days_between(first, last) if first and last else 0,
+        "by_type": [{"alarm_type": t, "count": n} for t, n in by_type[:TOP_N]],
+        "noisiest_jobs": [{"job_name": j, "alarms": n, "open": o} for j, (n, o) in noisiest],
+        "oldest_open": [{"job_name": j, "alarm_type": t, "raised_at": r} for j, t, r in open_rows],
+    }, per_job)
 
 
 def _cadence(runs_per_day: float) -> str:
@@ -298,6 +349,7 @@ def compute_history_insights(
     if not rows:
         out.reason = "no jobs"
         return out
+    out.alarms, alarm_by_job = _alarm_block(session, sources)
 
     first, last = history_window(session, sources)
     if first is None or last is None:
@@ -360,6 +412,7 @@ def compute_history_insights(
 
     for name, a in in_scope.items():
         f = JobFacts()
+        f.alarm_count, f.active_alarms = alarm_by_job.get(name, (0, 0))
         st = state.get(name)
         if st:
             f.dormancy_state, f.dormancy_reason, f.dormancy_confidence = st
@@ -524,6 +577,12 @@ def _evidence(out: HistoryInsights, coverage: Optional[dict], share: Optional[fl
         bits.append(f"{c.get('jobs_observed', 0)} scored from real evidence, "
                     f"{c.get('jobs_observed_insufficient', 0)} too thin to score, "
                     f"{c.get('jobs_simulated', 0)} simulated")
+    al = out.alarms or {}
+    if al.get("available"):
+        bits.append(f"{al['total']} imported alarm(s) on {al['jobs_with_alarms']} job(s), "
+                    f"{al['open']} still open")
+    else:
+        bits.append("no alarm history imported, so alarms are not part of any risk verdict")
     unsure = judged.get(STATE_INCONCLUSIVE, 0) + judged.get(STATE_CANNOT_JUDGE, 0)
     if unsure:
         bits.append(f"dormancy could not be judged for {unsure} job(s) (schedule longer than the "

@@ -183,3 +183,13 @@ def test_clear_estate_removes_imported_alarms(client):
     with sync_session() as s:
         assert s.query(AlarmRow).count() == 0
 
+
+def test_report_alarm_block_counts_only_imported_alarms(client):
+    # The history-insights alarms block (INS-2) reads the same real-alarm source.
+    _seed("a", runs=12)
+    r = client.get("/api/v1/assessment/report?simulate=false").json()["history_insights"]["alarms"]
+    assert r["available"] is False and "import-alarms" in r["reason"]
+    _post(client, _csv(f"A1,503,{EPOCH},,OPEN,a\n", f"A2,510,{EPOCH+60},{EPOCH+120},CLOSED,a\n"))
+    al = client.get("/api/v1/assessment/report?simulate=false").json()["history_insights"]["alarms"]
+    assert al["available"] and al["total"] == 2 and al["open"] == 1
+    assert {t["alarm_type"] for t in al["by_type"]} == {"ALARM_IF_FAIL", "MAX_RUN_ALARM"}

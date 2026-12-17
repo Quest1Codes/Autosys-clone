@@ -304,6 +304,8 @@ class AssessmentJobRecord(BaseModel):
     dormancy_reason:     str = ""
     dormancy_confidence: str = ""
     always_failing:      bool = False
+    alarm_count:         int = 0
+    active_alarms:       int = 0
 
 
 class AssessmentSummaryResponse(BaseModel):
@@ -581,6 +583,9 @@ class AssessmentHistoryInsights(BaseModel):
     most_frequent:        list[dict[str, Any]] = []
     schedule_mismatches:       list[dict[str, Any]] = []
     schedule_mismatch_count:   int = 0
+    # Imported alarm history (a ujo_alarm export): totals, types, noisiest jobs,
+    # oldest still-open alarms. {"available": False, "reason": ...} when none.
+    alarms:       dict[str, Any] = {}
 
 
 class AssessmentReportResponse(BaseModel):

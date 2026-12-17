@@ -782,6 +782,7 @@ def export_csv(assessments: list[JobAssessment], job_facts: Optional[dict] = Non
         "has_hardcoded_logs", "timezone", "drivers",
         "astronomer_mapping", "risk_mitigation",
         "risk_source", "run_count", "observed_cadence", "dormancy_state", "always_failing",
+        "alarm_count", "active_alarms",
     ])
     for a in assessments:
         f = (job_facts or {}).get(a.job_name)
@@ -795,5 +796,6 @@ def export_csv(assessments: list[JobAssessment], job_facts: Optional[dict] = Non
             a.risk_source,
             f.run_count if f else "", f.observed_cadence if f else "",
             f.dormancy_state if f else "", (f.always_failing if f else ""),
+            f.alarm_count if f else "", f.active_alarms if f else "",
         ])
     return buf.getvalue()
