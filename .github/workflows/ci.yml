@@ -29,6 +29,23 @@ jobs:
   test:
     name: Test (pytest)
     runs-on: ubuntu-latest
+    # The alarm-history tests run on PostgreSQL (tests/conftest.py pg_db clones a
+    # template database per test, so the role needs CREATEDB). A missing
+    # AUTOSYS_TEST_PG_URL fails those tests rather than skipping them.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      AUTOSYS_TEST_PG_URL: postgresql://postgres:ci-only-password@localhost:5432/postgres
     steps:
       - name: Checkout Code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -38,8 +55,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install package (dev extras)
-        run: pip install --no-cache-dir -e ".[dev]"
+      - name: Install package (dev + PostgreSQL extras)
+        run: pip install --no-cache-dir -e ".[dev,pg]"
 
       - name: Run tests
         run: pytest tests/ -q

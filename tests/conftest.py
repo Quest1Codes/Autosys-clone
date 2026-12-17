@@ -113,3 +113,78 @@ def session_cookie(oidc_env):
         return encode_session_token(username, role)
 
     return _make
+
+
+# ---------------------------------------------------------------------------
+# PostgreSQL test database
+#
+# One template database is built once per session with the full schema; each
+# test that asks for ``pg_db`` gets a copy (CREATE DATABASE ... TEMPLATE), so it
+# starts empty and nothing leaks between tests. Needs a role with CREATEDB.
+# A missing AUTOSYS_TEST_PG_URL fails the test rather than skipping it: a skip
+# would let a CI run go green without testing anything.
+# ---------------------------------------------------------------------------
+
+_PG_TEMPLATE = "autosys_test_template"
+
+
+def _pg_admin(url: str):
+    import psycopg2
+    from sqlalchemy.engine import make_url
+    u = make_url(url)
+    conn = psycopg2.connect(host=u.host, port=u.port, user=u.username,
+                            password=u.password, dbname=u.database)
+    conn.autocommit = True
+    return conn, u
+
+
+@pytest.fixture(scope="session")
+def _pg_template():
+    import os
+    url = os.environ.get("AUTOSYS_TEST_PG_URL")
+    if not url:
+        pytest.fail(
+            "AUTOSYS_TEST_PG_URL is not set. Start PostgreSQL and export e.g. "
+            "AUTOSYS_TEST_PG_URL=postgresql://postgres:test@localhost:55432/autosys_test "
+            "(the role needs CREATEDB). See CONTRIBUTING.md.", pytrace=False)
+    from autosys.db import connection
+    from autosys.db.migrations import create_all_sync
+    conn, u = _pg_admin(url)
+    cur = conn.cursor()
+    cur.execute(f'DROP DATABASE IF EXISTS "{_PG_TEMPLATE}"')
+    cur.execute(f'CREATE DATABASE "{_PG_TEMPLATE}"')
+    old = os.environ.get("AUTOSYS_DB_URL")
+    os.environ["AUTOSYS_DB_URL"] = u.set(database=_PG_TEMPLATE).render_as_string(hide_password=False)
+    connection.reset_engines()
+    create_all_sync()
+    connection.get_sync_engine().dispose()
+    connection.reset_engines()
+    if old is None:
+        os.environ.pop("AUTOSYS_DB_URL", None)
+    else:
+        os.environ["AUTOSYS_DB_URL"] = old
+    yield url
+    cur.execute(f'DROP DATABASE IF EXISTS "{_PG_TEMPLATE}"')
+    conn.close()
+
+
+@pytest.fixture()
+def pg_db(_pg_template, monkeypatch):
+    """A fresh, empty, fully migrated PostgreSQL database for one test.
+    Sets AUTOSYS_DB_URL and resets the engine cache; drops the copy after."""
+    import uuid
+    from autosys.db import connection
+    conn, u = _pg_admin(_pg_template)
+    name = f"autosys_t_{uuid.uuid4().hex[:12]}"
+    cur = conn.cursor()
+    cur.execute(f'CREATE DATABASE "{name}" TEMPLATE "{_PG_TEMPLATE}"')
+    monkeypatch.setenv("AUTOSYS_DB_URL", u.set(database=name).render_as_string(hide_password=False))
+    monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
+    connection.reset_engines()
+    from autosys.analysis import manifest_build, simulated_risk
+    simulated_risk.reset_cache()
+    manifest_build.reset_cache()
+    yield connection
+    connection.reset_engines()
+    cur.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+    conn.close()

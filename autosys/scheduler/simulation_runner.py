@@ -93,7 +93,7 @@ def run_simulation(
     Returns a summary dict with counts.
     """
     injector = FailureInjector(seed=seed)
-    alarm_mgr = AlarmManager()
+    alarm_mgr = AlarmManager(source="simulated")
     eps = EventProcessor(
         dispatch_fn=_stub_dispatch,
         auto_complete=True,

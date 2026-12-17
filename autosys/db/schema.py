@@ -451,6 +451,13 @@ class AlarmRow(Base):
     cleared_at          = Column(DateTime)
     cleared_by          = Column(String(128))
     notified            = Column(Boolean, default=False, nullable=False)
+    # Where this alarm came from; mirrors JobRunRow.source. Rows written before
+    # this column existed get "unknown": they cannot be told apart, so they are
+    # never counted as evidence. server_default lets migrations.py add it.
+    source              = Column(String(16), nullable=False, default="unknown",
+                                 server_default="unknown", index=True)
+    import_id           = Column(Integer, ForeignKey("ujo_run_import.import_id"),
+                                 nullable=True, index=True)
 
     # --- Relationships ---
     job = relationship("JobRow",    back_populates="alarms")
@@ -781,6 +788,9 @@ class RunImportRow(Base):
     # "t" = (job_name, start_time, ntry). Recorded because mixing the two
     # across imports double-counts the same run -- see run_history_ingest.
     key_kind    = Column(String(1))
+    # "runs" or "alarms": one audit trail for every history import. Rows
+    # written before this column existed are run imports.
+    kind        = Column(String(8), nullable=False, default="runs", server_default="runs")
 
     window_start = Column(DateTime)       # plausibility-filtered min(start_time)
     window_end   = Column(DateTime)       # plausibility-filtered max(start_time)

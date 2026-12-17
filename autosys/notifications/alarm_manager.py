@@ -72,8 +72,11 @@ class AlarmManager:
         Callable that returns the current datetime.  Injectable for tests.
     """
 
-    def __init__(self, now_fn=None) -> None:
+    def __init__(self, now_fn=None, *, source: str = "unknown") -> None:
+        # Provenance stamped on every alarm this manager raises. "unknown" is
+        # the default so a caller that forgets to say never counts as evidence.
         self._now_fn = now_fn or utcnow
+        self._source = source
 
     # ------------------------------------------------------------------
     # Main entry point
@@ -486,6 +489,7 @@ class AlarmManager:
             job_status_at_raise = job_status,
             raised_at           = self._now_fn(),
             notified            = False,
+            source              = self._source,
         )
         session.add(row)
         return row

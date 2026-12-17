@@ -98,7 +98,7 @@ def _build_eps_processor(dry_run: bool, eps_poll_interval: float):
             on_status_change = _broadcaster.publish_sync,
             dispatch_fn      = _stub_dispatch,
             auto_complete    = True,
-            alarm_manager    = AlarmManager(),
+            alarm_manager    = AlarmManager(source="simulated"),
             failure_injector = FailureInjector(seed=42),
         )
     from autosys.agent.dispatch import AgentDispatch

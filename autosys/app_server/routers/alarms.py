@@ -33,6 +33,7 @@ def _row_to_resp(row: AlarmRow) -> AlarmResponse:
         raised_at           = row.raised_at,
         cleared_at          = row.cleared_at,
         cleared_by          = row.cleared_by,
+        source              = row.source,
         active              = row.cleared_at is None,
     )
 
@@ -101,6 +102,7 @@ def raise_alarm(
         message             = message,
         job_status_at_raise = None,
         raised_at           = utcnow(),
+        source              = "manual",
     )
     session.add(row)
     session.flush()

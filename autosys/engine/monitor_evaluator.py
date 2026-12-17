@@ -123,6 +123,7 @@ class MonitorEvaluator:
             alarm_type=mon.monbro_type,
             message=message,
             raised_at=utcnow(),
+            source="live",
         )
         session.add(alarm)
 

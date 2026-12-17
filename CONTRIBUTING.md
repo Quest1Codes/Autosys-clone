@@ -84,6 +84,11 @@ autosys-clone/
 ## Running Tests
 
 ```bash
+# Start PostgreSQL for the tests that need it (alarm history and others).
+# The role needs CREATEDB: each test gets a copy of a template database.
+docker run -d --name autosys-test-pg -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:17
+export AUTOSYS_TEST_PG_URL=postgresql://postgres:test@localhost:55432/postgres
+
 # Run all tests
 pytest
 
