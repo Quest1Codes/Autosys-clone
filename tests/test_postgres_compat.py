@@ -156,3 +156,29 @@ class TestSchemaCreation:
         for t in ("ujo_job", "ujo_job_runs", "ujo_machine", "ujo_calendar",
                   "ujo_event", "ujo_proc_event", "alarms"):
             assert t in tables, f"Table {t} not found in {tables}"
+
+
+# ===========================================================================
+# 6. Servers stop at startup without a database
+# ===========================================================================
+
+class TestServersFailFast:
+
+    def test_app_server_refuses_to_start_without_a_url(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from autosys.app_server.main import create_app
+        monkeypatch.delenv("AUTOSYS_DB_URL", raising=False)
+        monkeypatch.setenv("AUTOSYS_AUTH_ENABLED", "false")
+        with pytest.raises(DatabaseNotConfigured, match="AUTOSYS_DB_URL"):
+            with TestClient(create_app(start_eps=False)):
+                pass
+
+    def test_wcc_refuses_to_start_without_a_url(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from autosys.wcc.app import create_wcc_app
+        monkeypatch.delenv("AUTOSYS_DB_URL", raising=False)
+        with pytest.raises(DatabaseNotConfigured, match="AUTOSYS_DB_URL"):
+            with TestClient(create_wcc_app()):
+                pass

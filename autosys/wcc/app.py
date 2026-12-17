@@ -17,6 +17,7 @@ GET  /api/sse/jobs              SSE  — live job status stream (poll every 2s)
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import json
 import os
 from datetime import datetime
@@ -30,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from autosys.analysis.condition_refs import condition_job_refs
-from autosys.db.connection import sync_session
+from autosys.db.connection import require_database_url, sync_session
 from autosys.app_server.deps import get_current_user
 
 from autosys.db.schema import JobRow, JobRunRow, AlarmRow, JobOutputRow
@@ -97,8 +98,15 @@ def _job_dict(row: JobRow) -> dict:
 # App factory
 # ---------------------------------------------------------------------------
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    require_database_url()
+    yield
+
+
 def create_wcc_app() -> FastAPI:
     app = FastAPI(
+        lifespan    = _lifespan,
         title       = "AutoSys WCC API",
         description = "Workload Control Centre — JSON API + SSE for wcc-frontend",
         version     = "0.2.0",

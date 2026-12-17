@@ -116,6 +116,15 @@ def _get_db_url(async_: bool = True) -> str:
     return raw
 
 
+def require_database_url() -> str:
+    """Fail now, with the actionable message, if AUTOSYS_DB_URL is unusable.
+
+    Called when a server starts, so a missing or wrong URL stops it there
+    instead of surfacing as a failure on the first request.
+    """
+    return _get_db_url(async_=False)
+
+
 # ---------------------------------------------------------------------------
 # Engine cache — keyed by URL string so each test DB gets its own engine
 # ---------------------------------------------------------------------------

@@ -42,7 +42,7 @@ from autosys.app_server.deps        import (
 )
 from autosys.app_server.schemas     import HealthResponse, ExecutionModeResponse
 from autosys.app_server.routers     import jobs, events, runs, machines, globals as globals_router, jil as jil_router, alarms as alarms_router, assessment, metrics as metrics_router, history as history_router, estate as estate_router
-from autosys.db.connection          import sync_session
+from autosys.db.connection          import require_database_url, sync_session
 
 
 # ---------------------------------------------------------------------------
@@ -153,6 +153,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         # Store broadcaster on app state for WebSocket endpoint
         app.state.broadcaster = _broadcaster
+        require_database_url()
         logger.info("AutoSys App Server starting")
 
         app.state.dry_run    = dry_run
