@@ -40,6 +40,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from autosys.analysis.box_trace import (
@@ -59,6 +60,7 @@ from autosys.analysis.operational_risk import (
     MIN_OBSERVED_RUNS, MIN_OBSERVED_WINDOW_DAYS, fetch_run_stats,
 )
 from autosys.analysis.prescan import compute_prescan
+from autosys.db.schema import AlarmRow
 from autosys.app_server.deps    import get_session, get_current_user, CurrentUser
 from autosys.app_server.schemas import (
     AITokenBudgetResponse,
@@ -286,7 +288,21 @@ def get_prescan(
         calendars_defined=len(calendar_repo.list_all(session)),
         globals_defined=len(global_repo.list_all(session)),
         history_jobs=len(observed),
+        history_window_start=min((s.first_run for s in observed.values() if s.first_run), default=None),
+        history_window_end=max((s.last_run for s in observed.values() if s.last_run), default=None),
+        **_alarm_prescan(session),
     )
+
+
+def _alarm_prescan(session: Session) -> dict:
+    """Imported-alarm job count and window for the prescan response."""
+    jobs, first, last = session.execute(
+        select(func.count(func.distinct(AlarmRow.job_name)),
+               func.min(AlarmRow.raised_at), func.max(AlarmRow.raised_at))
+        .where(AlarmRow.source == "imported")
+    ).one()
+    return dict(alarm_history_jobs=jobs or 0,
+                alarms_window_start=first, alarms_window_end=last)
 
 
 @router.get("/manifest")

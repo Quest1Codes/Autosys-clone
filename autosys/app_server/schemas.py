@@ -463,6 +463,15 @@ class PrescanResponse(BaseModel):
     unclassified:           int = 0
     jobs_with_app_or_group: int = 0
     history_jobs:           int = 0
+    # First and last run time of the real runs behind history_jobs, measured
+    # from the rows. Null when there are none.
+    history_window_start:   Optional[datetime] = None
+    history_window_end:     Optional[datetime] = None
+    # Imported alarm history: jobs with at least one imported alarm, and the
+    # range those alarms cover (measured from the rows, no retention assumed).
+    alarm_history_jobs:     int = 0
+    alarms_window_start:    Optional[datetime] = None
+    alarms_window_end:      Optional[datetime] = None
     fingerprint:            str = ""
 
 
@@ -583,6 +592,27 @@ class HistoryImportResponse(BaseModel):
     abort_reason: str = ""
 
 
+class AlarmImportResponse(BaseModel):
+    """Result of POST /api/v1/history/import-alarms. See
+    autosys/parser/alarm_history_ingest.py for the file contract."""
+    status:         str = ""          # "OK" | "WARN" | "REJECTED"
+    format:         str = ""
+    encoding:       str = ""
+    reject_reason:  str = ""
+    n_rows_read:        int = 0
+    n_rows_loaded:      int = 0
+    n_rows_skipped:     int = 0
+    n_rows_duplicate:   int = 0
+    n_rows_unknown_job: int = 0
+    n_jobs:             int = 0
+    n_open:             int = 0
+    import_id:          Optional[int] = None
+    window_start: Optional[datetime] = None
+    window_end:   Optional[datetime] = None
+    issue_codes:  dict[str, int] = {}
+    unknown_job_samples: list[str] = []
+
+
 class HistoryCoverageResponse(BaseModel):
     """GET /api/v1/history/coverage -- the same numbers the assessment
     report's `coverage` block exposes, without running the full complexity
@@ -605,6 +635,15 @@ class HistoryCoverageResponse(BaseModel):
     # always knows which one the estate's risk numbers are resting on.
     jobs_with_imported_evidence: int = 0
     jobs_with_dry_run_evidence:  int = 0
+    # Imported alarm rows (a client's ujo_alarm export); 0 = alarm history
+    # was never imported, so risk verdicts say "alarm history not available".
+    alarms_imported:             int = 0
+    jobs_with_imported_alarms:   int = 0
+    alarms_open_at_export:       int = 0
+    # First and last imported alarm time, measured from the rows. The alarm
+    # export and the run export can cover different ranges; report both.
+    alarms_window_start:         Optional[datetime] = None
+    alarms_window_end:           Optional[datetime] = None
 
 
 class BoxTraceRequest(BaseModel):

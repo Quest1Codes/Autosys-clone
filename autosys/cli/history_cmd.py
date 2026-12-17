@@ -35,6 +35,67 @@ def history_group() -> None:
 
 
 # ===========================================================================
+# history import-alarms
+# ===========================================================================
+
+@history_group.command("import-alarms")
+@click.argument("file", type=click.Path(exists=True, readable=True, path_type=Path))
+@click.option("--intcodes", type=click.Path(exists=True, readable=True, path_type=Path),
+              default=None,
+              help="The client's ujo_intcodes export (code,fld,text). Overrides the "
+                   "built-in alarm names and the placeholder state codes.")
+@click.option("--state-map", "state_map", default=None,
+              help="Alarm state numbers, e.g. 1=OPEN,3=CLOSED. Overrides --intcodes for states.")
+@click.option("--timezone", "declared_timezone", default=None,
+              help="IANA timezone for ISO timestamps with no offset. Epoch times need none.")
+@click.option("--on-conflict", type=click.Choice(["skip", "replace"]), default="skip",
+              show_default=True,
+              help="skip: re-import is a no-op. replace: a corrected re-export updates "
+                   "alarms already loaded.")
+def history_import_alarms(file: Path, intcodes: Path | None, state_map: str | None,
+                          declared_timezone: str | None, on_conflict: str) -> None:
+    """
+    Load FILE as real AutoSys alarm history (an export of ujo_alarm).
+
+    CSV / TSV / pipe text or JSON Lines. Required columns: job_name, alarm_type
+    (or alarm), raised_at (or alarm_time), plus a state or handled-time column.
+    State numbers are never guessed: give --intcodes or --state-map. See autosys/parser/alarm_history_ingest.py for the contract.
+    Import the JIL first: alarms for a job not in it are counted and skipped.
+    """
+    from autosys.parser.alarm_history_ingest import ingest_alarm_history_stream, parse_state_map
+
+    _console.print(f"Importing alarms from [bold]{file.name}[/bold] ...\n")
+    codes = intcodes.read_text(encoding="utf-8", errors="replace") if intcodes else None
+    try:
+        mapping = parse_state_map(state_map) if state_map else None
+    except ValueError as exc:
+        _err.print(f"[red]{exc}[/red]")
+        sys.exit(2)
+    with sync_session() as session, file.open("rb") as fh:
+        rep = ingest_alarm_history_stream(
+            session, fh, str(file), intcodes_text=codes, state_map=mapping,
+            declared_timezone=declared_timezone, on_conflict=on_conflict)
+    if rep.status == "REJECTED":
+        _err.print(f"[red]Rejected:[/red] {rep.reject_reason}")
+        sys.exit(1)
+    _console.print(f"  format: {rep.format}  encoding: {rep.encoding}")
+    _console.print(f"  {rep.n_rows_read:,} rows read, {rep.n_rows_loaded:,} loaded "
+                   f"({rep.n_open:,} still open), {rep.n_rows_skipped:,} skipped, "
+                   f"{rep.n_rows_duplicate:,} duplicate")
+    if rep.n_rows_unknown_job:
+        _console.print(f"  {rep.n_rows_unknown_job:,} row(s) for a job not in the current JIL")
+        for name in rep.unknown_job_samples[:10]:
+            _console.print(f"    [dim]- {name}[/dim]")
+    if rep.window_start and rep.window_end:
+        _console.print(f"  window: {rep.window_start.date()} .. {rep.window_end.date()}")
+    _console.print(f"  {rep.n_jobs:,} job(s) have alarms in this file")
+    if rep.issue_codes:
+        for code, n in sorted(rep.issue_codes.items()):
+            _console.print(f"  [yellow]{code}[/yellow]: {n:,}")
+    _console.print(f"\nstatus: {rep.status}")
+
+
+# ===========================================================================
 # history import
 # ===========================================================================
 

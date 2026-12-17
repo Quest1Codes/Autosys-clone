@@ -2,6 +2,7 @@
 History router — load a client's real AutoSys run history via REST.
 
 POST /api/v1/history/import   Upload a run-history export (multipart) and persist it.
+POST /api/v1/history/alarms/import  Upload an alarm export (ujo_alarm) the same way.
 GET  /api/v1/history/coverage How much of the estate has observed vs simulated risk.
 
 Unlike /api/v1/jil/import, which takes JSON ({"content": "..."}), this route
@@ -19,12 +20,14 @@ import os
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, status
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from autosys.app_server.deps    import get_session, get_current_user, CurrentUser
 from autosys.app_server.schemas import (
-    HistoryCoverageResponse, HistoryImportResponse,
+    AlarmImportResponse, HistoryCoverageResponse, HistoryImportResponse,
 )
+from autosys.db.schema import AlarmRow
 from autosys.parser.run_history_ingest import (
     _serialise_history_imports, ingest_run_history_stream,
 )
@@ -127,6 +130,67 @@ def import_history(
     )
 
 
+@router.post("/alarms/import", response_model=AlarmImportResponse)
+def import_alarms(
+    request:           Request,
+    file:              UploadFile,
+    intcodes:          UploadFile | None = None,
+    state_map:         str | None = None,
+    declared_timezone: str | None = None,
+    on_conflict:       str = "skip",
+    session:           Session     = Depends(get_session),
+    user:              CurrentUser = Depends(get_current_user),
+) -> AlarmImportResponse:
+    """
+    Upload a ``ujo_alarm`` export and persist it with ``source="imported"``.
+
+    ``intcodes`` is an optional ``ujo_intcodes`` export (code,fld,text) that
+    overrides the built-in alarm names and supplies state names; ``state_map``
+    (``1=OPEN,3=CLOSED``) does the same for states from the query string. See
+    autosys/parser/alarm_history_ingest.py for the column contract: state
+    codes are never guessed, so an unresolved one rejects the file (still a
+    200 with status REJECTED). Same size cap as run history.
+    """
+    from autosys.parser.alarm_history_ingest import ingest_alarm_history_stream, parse_state_map
+
+    user.require_role("operator", "admin")
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > _MAX_UPLOAD_MB * 1024 * 1024:
+                raise HTTPException(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    detail=f"upload exceeds {_MAX_UPLOAD_MB} MB -- use `autosys history import-alarms`",
+                )
+        except ValueError:
+            pass
+    codes_text = intcodes.file.read().decode("utf-8", errors="replace") if intcodes else None
+    try:
+        mapping = parse_state_map(state_map) if state_map else None
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    rep = ingest_alarm_history_stream(
+        session, file.file, _synthetic_path(user).replace("api:history:", "api:alarms:", 1),
+        intcodes_text=codes_text, state_map=mapping, declared_timezone=declared_timezone,
+        on_conflict=on_conflict)
+    return AlarmImportResponse(**{**rep.__dict__, "unknown_job_samples": rep.unknown_job_samples[:20]})
+
+
+def _alarm_coverage(session: Session) -> dict:
+    """Imported-alarm counts and the window they cover, measured from the rows
+    (no retention period is assumed), for the coverage response."""
+    imported = AlarmRow.source == "imported"
+    n, jobs, still_open, first, last = session.execute(
+        select(func.count(), func.count(func.distinct(AlarmRow.job_name)),
+               func.sum(case((AlarmRow.cleared_at.is_(None), 1), else_=0)),
+               func.min(AlarmRow.raised_at), func.max(AlarmRow.raised_at))
+        .where(imported)
+    ).one()
+    return dict(alarms_imported=n or 0, jobs_with_imported_alarms=jobs or 0,
+                alarms_open_at_export=int(still_open or 0),
+                alarms_window_start=first, alarms_window_end=last)
+
+
 @router.get("/coverage", response_model=HistoryCoverageResponse)
 def get_coverage(
     session: Session     = Depends(get_session),
@@ -170,6 +234,7 @@ def get_coverage(
         coverage_pct=round(sufficient / len(non_box), 4) if non_box else 0.0,
         min_runs_threshold=MIN_OBSERVED_RUNS,
         min_window_days_threshold=MIN_OBSERVED_WINDOW_DAYS,
+        **_alarm_coverage(session),
         jobs_with_imported_evidence=len(imported),
         jobs_with_dry_run_evidence=len(simulated),
     )
