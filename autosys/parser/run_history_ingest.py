@@ -148,7 +148,10 @@ _MAX_NAME_SAMPLES = 50
 # is not needed here (unlike jil_ingest's per-stanza ORM objects): rows are
 # built as plain dicts and executed via Core insert(), never added to the
 # session's identity map, so there is nothing to grow.
-_BATCH_ROWS = 5000
+# One INSERT binds rows x columns values and PostgreSQL's cap is 65,535, so the
+# row count comes from the table's real column count with a 50,000-value budget
+# (the previous fixed 5,000 rows bound 65,000, 535 under the cap).
+_BATCH_ROWS = 50_000 // len(JobRunRow.__table__.columns)
 _COMMIT_EVERY_ROWS = 50000
 
 # A fixed 64-bit number distinct from jil_ingest's _IMPORT_LOCK_KEY, so a

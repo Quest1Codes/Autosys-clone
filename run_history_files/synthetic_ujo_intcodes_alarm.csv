@@ -1,0 +1,7 @@
+code,fld,text
+503,alarm,JOBFAILURE
+505,alarm,MAX_RETRYS
+510,alarm,MAXRUNALARM
+1,alarm_state,OPEN
+2,alarm_state,ACKNOWLEDGED
+3,alarm_state,CLOSED
