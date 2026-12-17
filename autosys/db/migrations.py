@@ -95,8 +95,9 @@ def _add_missing_columns_conn(conn) -> list[str]:
             if col.default is not None and getattr(col.default, "is_scalar", False):
                 val = col.default.arg
                 if isinstance(val, bool):
-                    val = int(val)
-                if isinstance(val, (int, float)):
+                    # PostgreSQL rejects an integer default on a BOOLEAN column.
+                    ddl += " DEFAULT TRUE" if val else " DEFAULT FALSE"
+                elif isinstance(val, (int, float)):
                     ddl += f" DEFAULT {val}"
                 elif isinstance(val, str):
                     ddl += " DEFAULT '" + val.replace("'", "''") + "'"

@@ -117,7 +117,7 @@ class RemoteDispatch:
         command = _expand_command(row, globals_dict, now)
 
         # Transition job to RUNNING
-        row.status     = "RUNNING"
+        row.status     = JobStatus.RUNNING.value
         row.last_start = now
 
         # Send DISPATCH to the remote agent

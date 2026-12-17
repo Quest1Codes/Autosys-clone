@@ -554,7 +554,7 @@ class EventRepository:
             global_name  = event.global_name,
             global_value = event.global_value,
             new_status   = event.new_status.value if hasattr(event.new_status, 'value') else event.new_status,
-            source     = str(event.source),
+            source     = getattr(event.source, "value", str(event.source)),
             processed  = False,
         )
         session.add(row)
@@ -567,7 +567,7 @@ class EventRepository:
             global_name  = event.global_name,
             global_value = event.global_value,
             status       = event.new_status.value if hasattr(event.new_status, 'value') else event.new_status,
-            source       = str(event.source),
+            source       = getattr(event.source, "value", str(event.source)),
             created_at   = event.created_at,
         )
         session.add(hist)
