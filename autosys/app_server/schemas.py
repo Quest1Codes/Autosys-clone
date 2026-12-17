@@ -292,6 +292,18 @@ class AssessmentJobRecord(BaseModel):
     estimated_otto_tokens_min: int = 0
     estimated_otto_tokens_max: int = 0
     ai_estimate_confidence:   str = ""
+    # History-backed facts (analysis/history_insights.py). Blank/zero when no
+    # real run history is imported. They sit beside size/effort and never
+    # change them.
+    run_count:           int = 0
+    runs_per_day:        Optional[float] = None
+    observed_cadence:    str = ""
+    avg_run_minutes:     Optional[float] = None
+    # "active" | "likely_dormant" | "inconclusive" | "cannot_judge" | ""
+    dormancy_state:      str = ""
+    dormancy_reason:     str = ""
+    dormancy_confidence: str = ""
+    always_failing:      bool = False
 
 
 class AssessmentSummaryResponse(BaseModel):
@@ -546,6 +558,31 @@ class AssessmentWorkload(BaseModel):
     sufficient_window:     bool = False
 
 
+class AssessmentHistoryInsights(BaseModel):
+    """
+    Findings that only real run history can give (analysis/history_insights.py):
+    dormant jobs judged against each job's own schedule and the window actually
+    imported, effort that would fall away if they are confirmed dormant, jobs
+    that always fail, the longest-running and busiest jobs, and where the
+    schedule and the runs disagree. ``evidence`` states what all of it rests on.
+    ``available`` is False (with ``reason``) when no real history is imported.
+    """
+    available:    bool = False
+    reason:       str = ""
+    sources:      list[str] = []
+    window_start: Optional[datetime] = None
+    window_end:   Optional[datetime] = None
+    window_days:  int = 0
+    evidence:     dict[str, Any] = {}
+    dormancy:     dict[str, Any] = {}
+    always_failing:       list[dict[str, Any]] = []
+    always_failing_count: int = 0
+    long_running:         list[dict[str, Any]] = []
+    most_frequent:        list[dict[str, Any]] = []
+    schedule_mismatches:       list[dict[str, Any]] = []
+    schedule_mismatch_count:   int = 0
+
+
 class AssessmentReportResponse(BaseModel):
     """GET /api/v1/assessment/report — full T-shirt-size complexity report."""
     generated_at:   datetime
@@ -560,6 +597,7 @@ class AssessmentReportResponse(BaseModel):
     ai_token_budget: Optional[AITokenBudgetResponse] = None
     route_effort:   Optional[RouteEffortResponse] = None
     workload:       AssessmentWorkload = AssessmentWorkload()
+    history_insights: AssessmentHistoryInsights = AssessmentHistoryInsights()
 
 
 class EstateClearResponse(BaseModel):

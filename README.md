@@ -572,6 +572,27 @@ for time-triggered jobs. Kill, hold and ice events still work. The reverse also 
 cannot be imported while simulated runs exist. To switch, run `autosys estate clear --yes` and
 re-import the JIL. A server running real execution (no `--dry-run`) is not affected.
 
+**What imported history adds to the assessment report.** Size, effort, gap tags and migration
+signals come from the job definitions and never move when history is imported. History adds a
+separate `history_insights` block to `/assessment/report` and `/assessment/migration-report`
+(plus `run_count`, `observed_cadence`, `dormancy_state` and `always_failing` on each job, and the
+same columns plus `risk_source` in the CSV):
+
+- **Dormant jobs**, judged against each job's own schedule and the window actually imported
+  (retention differs per client, so there is no fixed cut-off). A job is `likely_dormant` only when
+  it has no runs and the window covers at least two of its schedule gaps; a weekly job against a
+  10-day export is `inconclusive`, and a job with no schedule of its own (condition-triggered,
+  calendar-driven) is `cannot_judge`. Nothing is flagged when fewer than 20% of jobs have any run,
+  since the export may simply not include them. Boxes roll up from their children.
+- **Effort if confirmed**: the raw hours of the likely-dormant jobs, as a separate figure.
+- **Always-failing jobs**, the **longest-running** and **most frequent** jobs, and **schedule vs
+  reality** mismatches (ran far less than scheduled, or ran with no schedule, box or condition).
+- An **evidence headline** stating the window, how many jobs have runs, and how many are scored
+  from real evidence, too thin to score, or simulated.
+
+Only real runs count (`imported`; plus this instance's own `live` runs on a real-execution server).
+With no real history the block says so and what to import.
+
 **Alarm history.** AutoSys keeps alarms in their own table (`ujo_alarm`), so they are a separate,
 optional import next to run history: *Import History* in the dashboard takes either file or both,
 and `autosys history import-alarms FILE` does the same from the command line. Import the JIL first;

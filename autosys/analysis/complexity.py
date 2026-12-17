@@ -762,9 +762,14 @@ def box_effort_breakdown(assessments: list[JobAssessment]) -> list[dict]:
 # CSV export
 # ---------------------------------------------------------------------------
 
-def export_csv(assessments: list[JobAssessment]) -> str:
+def export_csv(assessments: list[JobAssessment], job_facts: Optional[dict] = None) -> str:
     """
     Export assessments as CSV string.
+
+    The trailing columns say where each risk verdict came from and what the
+    run history showed, so a reader of the CSV alone can tell real evidence
+    from simulated. *job_facts* is ``{job_name: JobFacts}`` from
+    history_insights; without it those history columns are blank.
     """
     import csv, io
     buf = io.StringIO()
@@ -776,8 +781,10 @@ def export_csv(assessments: list[JobAssessment]) -> str:
         "has_cross_box_dep", "schedule_burst_count", "has_notifications",
         "has_hardcoded_logs", "timezone", "drivers",
         "astronomer_mapping", "risk_mitigation",
+        "risk_source", "run_count", "observed_cadence", "dormancy_state", "always_failing",
     ])
     for a in assessments:
+        f = (job_facts or {}).get(a.job_name)
         w.writerow([
             a.job_name, a.job_type, a.box_name, a.size, a.effort_h,
             a.risk, a.risk_drivers, a.blast_radius, a.gap_tags,
@@ -785,5 +792,8 @@ def export_csv(assessments: list[JobAssessment]) -> str:
             a.has_cross_box_dep, a.schedule_burst_count, a.has_notifications,
             a.has_hardcoded_logs, a.timezone, a.drivers,
             astronomer_mapping(a), risk_mitigation(a),
+            a.risk_source,
+            f.run_count if f else "", f.observed_cadence if f else "",
+            f.dormancy_state if f else "", (f.always_failing if f else ""),
         ])
     return buf.getvalue()
