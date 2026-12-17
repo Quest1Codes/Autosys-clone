@@ -6,8 +6,7 @@ set -euo pipefail
 # No command given: this is the client-facing `docker run <image>` path --
 # start everything a real engagement needs from the one container: PostgreSQL
 # (see below -- there is no separate DB container to pair with a one-line
-# `docker run`, and 300k+ files means many concurrent writers, which SQLite's
-# single-writer model cannot do), the assessment API + EPS (9000, what Shinro
+# `docker run`, and 300k+ files means many concurrent writers), the assessment API + EPS (9000, what Shinro
 # calls), the WCC dashboard backend (127.0.0.1-only --
 # nginx is the only thing that talks to it), and nginx (8080, the client's own
 # browser talks to this and only this to log in and load their JIL files). A

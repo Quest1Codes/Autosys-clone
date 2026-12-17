@@ -70,7 +70,7 @@ companies.
 │                        AutoSys Architecture                          │
 │                                                                      │
 │  ┌─────────────┐   JIL import    ┌──────────────────────────────┐   │
-│  │  autosys    │────────────────▶│       SQLite / Postgres DB    │   │
+│  │  autosys    │────────────────▶│         PostgreSQL DB         │   │
 │  │    CLI      │   sendevent     │  ┌────────┐  ┌────────────┐  │   │
 │  │  (Click)    │────────────────▶│  │  jobs  │  │event_queue │  │   │
 │  └──────┬──────┘                 │  ├────────┤  ├────────────┤  │   │
@@ -264,7 +264,7 @@ Notes on the folders above that are not part of the simulator itself:
 - Python **3.10 – 3.13**, enforced by `requires-python` in `pyproject.toml` (the pinned
   `pydantic` 2.11 has no wheels for 3.14; the Docker image and CI use 3.12)
 - Node.js 18+ (for WCC frontend only)
-- No external services required — pure SQLite, no Docker needed
+- A PostgreSQL database (17 recommended). `scripts/dev_db.sh` starts one in Docker for local work
 
 ### Install
 
@@ -282,14 +282,23 @@ pip install -e ".[dev]"
 
 # (Optional) Install frontend dependencies
 cd wcc-frontend && npm install && cd ..
+
+# Start a local PostgreSQL and point the CLI at it (the app has no default
+# database: it refuses to start until AUTOSYS_DB_URL is set).
+scripts/dev_db.sh                  # prints the export line to run
+export AUTOSYS_DB_URL="postgresql://autosys:autosys@localhost:55432/autosys"
 ```
 
 ### Run the tests
 
-Needs the `[dev]` extra from the install step (`pip install -e ".[dev]"`).
+Needs the `[dev]` extra from the install step (`pip install -e ".[dev]"`) and a
+PostgreSQL role with `CREATEDB` in `AUTOSYS_TEST_PG_URL`: every test gets its own
+empty database, cloned from a template built once per run. A missing
+`AUTOSYS_TEST_PG_URL` fails the tests rather than skipping them.
 
 ```bash
-pytest tests/                       # all 1072 tests
+export AUTOSYS_TEST_PG_URL="postgresql://postgres:test@localhost:55432/postgres"
+pytest tests/                       # the whole suite
 pytest tests/test_phase1.py -v      # one phase
 pytest tests/ -k "box"              # filter by name
 ```
@@ -388,11 +397,11 @@ The job's `machine:` attribute must be `local-agent` for it to run on this agent
 
 ### PostgreSQL Setup
 
-Running the bare CLI on your own laptop still defaults to SQLite, for
-zero-config local development. Every actual deployment path uses PostgreSQL
-instead — SQLite's single-writer model can't take the concurrent writes a
-real migration (hundreds of thousands of jobs, many files imported at once)
-needs:
+PostgreSQL is the only supported database, and there is no default: with
+`AUTOSYS_DB_URL` unset the app, the CLI and the scheduler stop with a message that
+names the variable and shows an example URL. A real migration (hundreds of
+thousands of jobs, many files imported at once) needs the concurrent writes
+PostgreSQL gives:
 
 - **`docker-compose*.yml`** run a `postgres` service and point `api`/`wcc` at
   it (`AUTOSYS_DB_URL`) — nothing to configure.
@@ -401,15 +410,20 @@ needs:
   at boot (`docker-entrypoint.sh`), with its data under the same `/app/data`
   volume everything else already persists to — still a one-line `docker run`.
 
-To point the bare CLI at PostgreSQL too (e.g. to reproduce something you saw
-in a deployment):
+To point the bare CLI at a PostgreSQL of your own:
 
 ```bash
-pip install -e ".[dev,pg]"
 createdb autosys
 export AUTOSYS_DB_URL="postgresql://user:pass@localhost:5432/autosys"
-pytest tests/ -m postgresql
+autosys jil import-dir jil_files        # creates the tables on first use
 ```
+
+The risk simulation behind `/assessment/report` runs in a temporary schema
+(`autosys_sim_…`) in the same database and drops it when it finishes, so the
+database role needs `CREATE` on the database.
+
+Databases created before this change are not converted; re-import the JIL, run
+history and alarm exports.
 
 ### Docker (recommended — matches how this ships)
 
@@ -961,7 +975,7 @@ import time), so tests can safely `monkeypatch.setenv()` between test cases.
 - `autoflush=False` on all sessions — explicit flush control avoids surprise SQL
 - `expire_on_commit=False` — objects remain readable after commit (no lazy-load errors)
 - `session.flush()` after `session.add(row)` in repository `register` methods — ensures pending rows are in the persistent identity map so subsequent `session.get()` calls find them in the same session
-- WAL mode + foreign keys enabled on every new SQLite connection via `event.listens_for`
+- Pool size, overflow and recycle come from `AUTOSYS_DB_POOL_SIZE`, `AUTOSYS_DB_MAX_OVERFLOW` and `AUTOSYS_DB_POOL_RECYCLE`
 
 ### Tests (47 tests)
 
@@ -969,7 +983,7 @@ import time), so tests can safely `monkeypatch.setenv()` between test cases.
 - Every table can be created and queried
 - All model validators fire (e.g. CMD job requires `machine`)
 - Repository upsert is idempotent
-- DB isolation: each test gets its own `tmp_path` SQLite file
+- DB isolation: each test gets its own PostgreSQL database cloned from a template
 
 ---
 
@@ -1772,20 +1786,13 @@ workflow, add PostgreSQL support, and harden for production use.
 
 #### PostgreSQL support
 
-Add `asyncpg` as an optional dependency. When `AUTOSYS_DB_URL` starts with
-`postgresql+asyncpg://`, the async engine uses PostgreSQL instead of SQLite.
-The sync CLI uses `psycopg2` via `postgresql://`.
-
-All schema definitions, queries, and repositories are already DB-agnostic
-(written against SQLAlchemy Core). Migration to PostgreSQL requires:
-- Changing the `autoincrement` strategy for `event_id` (use `gen_random_uuid()`)
-- Updating `journal_mode=WAL` pragma to be SQLite-only
-- Adding a `postgresql://` URL to the CI matrix
+PostgreSQL is the only database. `AUTOSYS_DB_URL` is a `postgresql://` URL; the
+async engine uses `asyncpg` (the URL is rewritten to `postgresql+asyncpg://`) and
+the sync CLI uses `psycopg2`. Both drivers are core dependencies.
 
 #### Production hardening
 
-- **Connection pooling**: replace `StaticPool` (SQLite in-memory) with
-  `QueuePool` (PostgreSQL) configured via `AUTOSYS_DB_POOL_SIZE`
+- **Connection pooling**: `QueuePool` configured via `AUTOSYS_DB_POOL_SIZE`
 - **Graceful shutdown**: SIGTERM handler drains the event queue before stopping
   the EPS loop
 - **Retry logic**: failed `RemoteDispatch` calls are retried with exponential
@@ -2071,8 +2078,8 @@ All configuration is via environment variables (12-factor app style).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `AUTOSYS_DB_URL` | `sqlite:///data/autosys.db` | SQLAlchemy database URL. The compose files (not the bare CLI) point this at Postgres instead by default -- see the three vars below. |
-| `AUTOSYS_DB_USER` | `autosys` | Postgres username. Only read when `AUTOSYS_DB_URL` is a `postgresql://` URL built from these three vars, as the compose files do -- irrelevant for the bare-CLI/SQLite path. |
+| `AUTOSYS_DB_URL` | none (required) | PostgreSQL URL, e.g. `postgresql://autosys:password@localhost:5432/autosys`. There is no default: the app stops at startup if it is unset. The compose files build it from the three vars below. |
+| `AUTOSYS_DB_USER` | `autosys` | Postgres username. Only read when `AUTOSYS_DB_URL` is a `postgresql://` URL built from these three vars, as the compose files do -- irrelevant when you set `AUTOSYS_DB_URL` yourself. |
 | `AUTOSYS_DB_PASSWORD` | `autosys` (compose) / generated (bundle) | Postgres password, same scope as above. In the single-image bundle (`docker run` with no command) there is no fixed default: if unset, a random password is generated on first start and kept in `/app/data/.autosys-db-password` (mode 0600). |
 | `AUTOSYS_DB_NAME` | `autosys` | Postgres database name, same scope as above. |
 | `AUTOSYS_AGENT_PORT` | `7520` | Port for the System Agent TCP server |
@@ -2098,7 +2105,7 @@ All configuration is via environment variables (12-factor app style).
 | `AUTOSYS_SQL_ECHO` | `false` | Set to `true` to log all SQL statements |
 
 For testing, `monkeypatch.setenv("AUTOSYS_DB_URL", ...)` is sufficient to
-isolate each test in its own SQLite file. The engine cache is keyed by URL, so
+isolate each test in its own PostgreSQL database (`tests/pgdb.py`). The engine cache is keyed by URL, so
 different test processes and threads never share a connection pool.
 
 ---
@@ -2113,8 +2120,8 @@ different test processes and threads never share a connection pool.
 
 1. **Each phase has its own test file** — `test_phaseN.py` tests only the layer
    added in that phase, with the previous layers as trusted dependencies
-2. **Isolated DB per test** — every test function gets a fresh `tmp_path` SQLite
-   file via the `isolated_db` autouse fixture
+2. **Isolated DB per test** — every test function gets a fresh PostgreSQL
+   database, cloned from a template, via the `isolated_db` autouse fixture
 3. **Injectable dispatch** — the `EventProcessor` accepts a `dispatch_fn`
    parameter; tests pass a stub that completes jobs immediately without forking
 4. **Injectable time** — `process_one_tick(session, now=fake_datetime)` for

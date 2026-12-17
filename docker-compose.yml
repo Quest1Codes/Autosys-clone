@@ -13,8 +13,8 @@
 #                                  all-in-one container built from the
 #                                  `runtime` Dockerfile stage; see
 #                                  docker-entrypoint.sh and nginx.bundled.conf.
-#                                  That path still defaults to SQLite (no
-#                                  separate DB container to run alongside a
+#                                  That path runs its own bundled PostgreSQL
+#                                  (no separate DB container to run alongside a
 #                                  one-line `docker run`); this compose file's
 #                                  api/wcc point at the postgres service below.
 #

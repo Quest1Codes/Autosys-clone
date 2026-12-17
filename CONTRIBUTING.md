@@ -51,7 +51,7 @@ autosys --help
 For PostgreSQL support (optional):
 
 ```bash
-pip install -e ".[dev,pg]"
+pip install -e ".[dev]"
 ```
 
 ---
@@ -102,8 +102,10 @@ pytest --cov=autosys --cov-report=term-missing
 pytest -m "not integration"
 ```
 
-Tests are written with `pytest-asyncio` and execute against an in-memory
-SQLite database — no external services are required.
+Tests are written with `pytest-asyncio` and execute against PostgreSQL. Each
+test gets its own empty database, cloned from a template built once per run, so
+the role in `AUTOSYS_TEST_PG_URL` needs `CREATEDB`. A missing
+`AUTOSYS_TEST_PG_URL` fails the tests rather than skipping them.
 
 ---
 

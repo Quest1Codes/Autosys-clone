@@ -153,8 +153,8 @@ RUN mknod -m 666 /mnt/rootfs/dev/random c 1 8 \
     && mknod -m 666 /mnt/rootfs/dev/urandom c 1 9
 RUN cp /etc/resolv.conf /mnt/rootfs/etc/resolv.conf \
     && chroot /mnt/rootfs sh -c 'cd /app && /opt/python/bin/python3 -m pip install --no-cache-dir --upgrade pip setuptools'
-# [pg] pulls in psycopg2-binary/asyncpg — the compose files point
-# AUTOSYS_DB_URL at a PostgreSQL container, not the SQLite default.
+# psycopg2-binary and asyncpg are core dependencies: PostgreSQL is the only
+# supported database, and the compose files point AUTOSYS_DB_URL at it.
 #
 # The second setuptools upgrade, after -e ., is deliberate and not redundant:
 # `pip install -e .` resolves its own PEP 517 build-isolation environment
@@ -164,7 +164,7 @@ RUN cp /etc/resolv.conf /mnt/rootfs/etc/resolv.conf \
 # this second line, the shipped image still carried setuptools 70.3.0 with a
 # known CVE despite the upgrade three lines up.
 RUN chroot /mnt/rootfs sh -c 'cd /app \
-      && /opt/python/bin/python3 -m pip install --no-cache-dir -e .[pg] \
+      && /opt/python/bin/python3 -m pip install --no-cache-dir -e . \
       && /opt/python/bin/python3 -m pip install --no-cache-dir --upgrade setuptools \
       && /opt/python/bin/python3 -m pip uninstall -y pip' \
     # pip bundles its own (older) urllib3/msgpack/setuptools copies under
@@ -241,8 +241,7 @@ WORKDIR /app
 # postgresql (server + client binaries) backs the client-facing bundle mode
 # (docker-entrypoint.sh starts and initializes it under /app/data/pgdata) --
 # there is no separate DB container to pair with a one-line `docker run`,
-# and SQLite's single-writer model cannot take 300k+ files' worth of
-# concurrent writes. Only that mode uses it; the multi-container compose
+# and 300k+ files means many concurrent writers. Only that mode uses it; the multi-container compose
 # files run their own separate `postgres` service instead.
 # nginx, bash, postgresql17-server and python were installed into the root
 # filesystem by the rootfs stage above; nothing to install here.
@@ -287,8 +286,8 @@ COPY nginx.bundled.conf /etc/nginx/conf.d/default.conf
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
 
-# /app/data is the only path the app writes to (SQLite default, bundled
-# PostgreSQL's data dir, generated DB credentials). Owned by the runtime
+# /app/data is the only path the app writes to (bundled PostgreSQL's data
+# dir, generated DB credentials). Owned by the runtime
 # user here so a fresh named volume inherits that ownership on first mount.
 RUN mkdir -p /app/data && chown autosys:autosys /app/data
 
@@ -296,7 +295,7 @@ RUN mkdir -p /app/data && chown autosys:autosys /app/data
 # `autosys:autosys` password baked in (static-analysis finding SEC-06, flagged
 # as a hardcoded credential). Nothing needs it: bundle mode's entrypoint
 # exports its own URL with a generated password, and every compose file sets
-# its own. Unset, the app falls back to SQLite under /app/data.
+# its own. Unset, the app refuses to start and says AUTOSYS_DB_URL is missing.
 VOLUME ["/app/data"]
 
 USER 1001:1001

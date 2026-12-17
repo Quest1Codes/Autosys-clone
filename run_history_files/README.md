@@ -30,8 +30,8 @@ docker run --rm --network autosys-clone_default \
   -v "$PWD/run_history_files:/work" -w /work \
   autosys-clone:latest python3 generate_synthetic_history.py
 
-# Against a local SQLite DB:
-AUTOSYS_DB_URL=sqlite:///path/to.db python3 generate_synthetic_history.py
+# Against any PostgreSQL database holding the estate:
+AUTOSYS_DB_URL=postgresql://user:pass@localhost:5432/autosys python3 generate_synthetic_history.py
 ```
 
 Same seed (`--seed`, default fixed) plus the same job list reproduces the

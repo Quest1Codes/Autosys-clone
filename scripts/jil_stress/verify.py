@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Independent verifier for the tolerant JIL importer (conservation contract).
 
-    python scripts/jil_stress/verify.py --corpus DIR --db sqlite:///path.db [--sample 2000]
+    python scripts/jil_stress/verify.py --corpus DIR --db postgresql://user:pass@host/db [--sample 2000]
 
 Reads DIR/manifest.json + DIR/manifest_files.jsonl (written by generate.py),
-the source files in DIR, and the importer's SQLite DB.  Never imports autosys/.
+the source files in DIR, and the importer's PostgreSQL database.  Never imports autosys/.
 Exit status 0 = every hard check passed, 1 = at least one violation.
 Memory use is O(largest single file): the stanza table is streamed once
 ordered by (file_id, seq) and ujo_job is probed in batches of 900 names.
@@ -14,7 +14,6 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import sys
 import time
 import zlib
@@ -72,15 +71,11 @@ class Report:
 
 
 class _PgCursor:
-    """sqlite3-style cursor over psycopg2 (execute() returns the cursor, '?' params)."""
+    """Cursor over psycopg2 (execute() returns the cursor, '?' params)."""
     def __init__(self, conn):
         self._c = conn.cursor()
 
     def execute(self, sql, params=()):
-        m = re.match(r"\s*PRAGMA table_info\((\w+)\)", sql)
-        if m:
-            sql = ("SELECT ordinal_position-1, column_name FROM information_schema.columns "
-                   f"WHERE table_name = '{m.group(1)}' ORDER BY ordinal_position")
         self._c.execute(sql.replace('?', '%s'), list(params) if params else None)
         return self
 
@@ -104,14 +99,17 @@ class _PgConn:
         return _PgCursor(self._conn)
 
 
+def _columns(cur, table):
+    """Column names of *table*, in table order."""
+    return [r[0] for r in cur.execute(
+        'SELECT column_name FROM information_schema.columns WHERE table_name = ? '
+        'ORDER BY ordinal_position', (table,))]
+
+
 def open_db(url):
     if url.startswith(('postgresql://', 'postgres://')):
         return _PgConn(url)
-    m = re.match(r'sqlite:///(.*)$', url)
-    path = m.group(1) if m else url
-    if not os.path.exists(path):
-        raise SystemExit(f'DB not found: {path}')
-    return sqlite3.connect(f'file:{os.path.abspath(path)}?mode=ro', uri=True)
+    raise SystemExit(f'--db must be a postgresql:// URL, got {url.split(":", 1)[0]!r}')
 
 
 def norm_cond(c):
@@ -178,11 +176,11 @@ def main():
         return json.loads(mf.readline())
 
     # ---- file table ------------------------------------------------------------------
-    cols = [r[1] for r in cur.execute('PRAGMA table_info(ujo_jil_file)')]
+    cols = _columns(cur, 'ujo_jil_file')
     for need in ('file_id', 'path', 'sha256', 'size_bytes', 'encoding', 'n_stanzas', 'n_issues', 'status'):
         if need not in cols:
             raise SystemExit(f'ujo_jil_file lacks column {need}')
-    scols = [r[1] for r in cur.execute('PRAGMA table_info(ujo_jil_stanza)')]
+    scols = _columns(cur, 'ujo_jil_stanza')
     for need in ('stanza_id', 'file_id', 'seq', 'start_line', 'end_line', 'directive', 'object_name', 'disposition', 'raw_text'):
         if need not in scols:
             raise SystemExit(f'ujo_jil_stanza lacks column {need}')

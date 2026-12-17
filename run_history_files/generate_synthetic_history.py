@@ -15,7 +15,7 @@ test fixture*, not a claim about what the real jobs actually did.
 Usage
 -----
     AUTOSYS_DB_URL=postgresql://... python3 generate_synthetic_history.py
-    AUTOSYS_DB_URL=sqlite:///path/to.db python3 generate_synthetic_history.py \\
+    AUTOSYS_DB_URL=postgresql://user:pass@localhost/autosys python3 generate_synthetic_history.py \\
         --output my_history.csv --window-days 90 --seed 7
 
 Columns: job_name, status, start_time, end_time, exit_code, machine,

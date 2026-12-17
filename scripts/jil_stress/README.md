@@ -6,7 +6,7 @@ anything from `autosys/`. Three pieces:
 | file | purpose |
 |---|---|
 | `generate.py` | deterministic corpus generator + `manifest` describing exactly what was written |
-| `verify.py` | reads the manifest, the corpus and the importer's SQLite DB, checks the conservation contract |
+| `verify.py` | reads the manifest, the corpus and the importer's PostgreSQL database, checks the conservation contract |
 | `jilcommon.py` | shared helpers (decode, newline normalisation, comment-gap check) |
 | `pdf_examples.json` | the 753 real PDF JIL examples, verbatim |
 
@@ -15,8 +15,8 @@ anything from `autosys/`. Three pieces:
 ```bash
 python scripts/jil_stress/generate.py --out /data/stress600k --jobs 600000 --seed 1   # ~30 s, ~300 MB, ~160k files
 python scripts/jil_stress/generate.py --out /data/stress3k   --jobs 3000   --seed 2   # quick corpus
-# ... run the importer over the corpus directory into sqlite:///imp.db ...
-python scripts/jil_stress/verify.py --corpus /data/stress600k --db sqlite:///imp.db     # exit 1 on any violation
+# ... run the importer over the corpus directory into postgresql://user:pass@localhost/imp ...
+python scripts/jil_stress/verify.py --corpus /data/stress600k --db postgresql://user:pass@localhost/imp     # exit 1 on any violation
 ```
 
 Output is a pure function of `(--jobs, --seed)` (byte-identical for any `--workers`).

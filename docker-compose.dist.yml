@@ -12,10 +12,8 @@
 #
 # Then open http://localhost:8080 and sign in through Cognito.
 #
-# api/wcc now talk to the postgres service below rather than SQLite. This
-# needs psycopg2/asyncpg inside the image (Dockerfile installs the [pg]
-# extra) -- an image published before that change won't have it; rebuild
-# and push a new tag before relying on this file.
+# api/wcc talk to the postgres service below. psycopg2/asyncpg are part of
+# the image's core dependencies.
 
 services:
   postgres:
