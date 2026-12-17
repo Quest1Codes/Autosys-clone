@@ -55,6 +55,7 @@ from autosys.analysis.complexity import (
 from autosys.analysis.classification import load_rules
 from autosys.analysis.migration_signals import run_all_structural_analyses
 from autosys.analysis.workload_profile import compute_workload_profile
+from autosys.analysis.history_insights import HistoryInsights, compute_history_insights
 from autosys.analysis.operational_risk import (
     MIN_OBSERVED_RUNS, MIN_OBSERVED_WINDOW_DAYS, fetch_run_stats,
 )
@@ -62,7 +63,7 @@ from autosys.analysis.prescan import compute_prescan
 from autosys.app_server.deps    import get_session, get_current_user, CurrentUser
 from autosys.app_server.schemas import (
     AITokenBudgetResponse,
-    AssessmentCoverage, AssessmentJobRecord, AssessmentReportResponse,
+    AssessmentCoverage, AssessmentHistoryInsights, AssessmentJobRecord, AssessmentReportResponse,
     AssessmentSimulation, AssessmentSummaryResponse, AssessmentWorkload,
     BoxTraceJobEntry, BoxTraceRequest, BoxTraceResponse, BoxTraceTransitionEntry,
     ManifestResponse, PrescanResponse, RouteEffortResponse,
@@ -76,6 +77,7 @@ router = APIRouter(prefix="/api/v1/assessment", tags=["assessment"])
 
 @dataclass
 class _Assessment:
+    rows:       list
     results:    list[JobAssessment]
     summary:    AssessmentSummary
     signals:    dict
@@ -187,13 +189,41 @@ def _assess(
     results = build_report(
         rows, box, run_stats=merged, migration_signals=signals, risk_sources=sources,
     )
-    return _Assessment(results, compute_summary(results), signals, sim, coverage, mode)
+    return _Assessment(rows, results, compute_summary(results), signals, sim, coverage, mode)
+
+
+def _workload(session: Session, a: _Assessment) -> AssessmentWorkload:
+    """Workload measured from real history over the jobs the report covers.
+
+    Boxes have no runs of their own, and file watchers' "runs" are waits that
+    become sensors in Airflow, so neither belongs in task frequency, duration
+    or concurrency. In dry-run mode this instance's own runs are stub
+    dispatches, so only the client's imported history describes real timing.
+    """
+    w = compute_workload_profile(
+        session, [r.job_name for r in a.results
+                  if (r.job_type or "").upper() not in ("BOX", "FILEWATCH")],
+        sources=("imported",) if a.mode == "dry_run" else ("imported", "live"))
+    return AssessmentWorkload(**w.as_dict())
+
+
+def _history_insights(session: Session, a: _Assessment) -> HistoryInsights:
+    return compute_history_insights(
+        session, a.rows, a.results, dry_run=(a.mode == "dry_run"),
+        coverage=a.coverage.model_dump(),
+    )
 
 
 def _job_record(
-    a: JobAssessment, ai_estimate: AITokenEstimate | None = None
+    a: JobAssessment, ai_estimate: AITokenEstimate | None = None, facts=None,
 ) -> AssessmentJobRecord:
-    return AssessmentJobRecord(
+    extra = {} if facts is None else dict(
+        run_count=facts.run_count, runs_per_day=facts.runs_per_day,
+        observed_cadence=facts.observed_cadence, avg_run_minutes=facts.avg_run_minutes,
+        dormancy_state=facts.dormancy_state, dormancy_reason=facts.dormancy_reason,
+        dormancy_confidence=facts.dormancy_confidence, always_failing=facts.always_failing,
+    )
+    return AssessmentJobRecord(**extra,
         job_name=a.job_name, job_type=a.job_type, box_name=a.box_name,
         size=a.size, effort_h=a.effort_h, drivers=a.drivers,
         risk=a.risk, risk_drivers=a.risk_drivers, risk_source=a.risk_source,
@@ -345,16 +375,8 @@ def get_report(
     )
     ai_budget = compute_token_budget(a.results)
     route_effort = compute_effort_by_route(ai_budget)
-    # Measured over the same jobs the report covers, so a box-filtered report
-    # never carries the whole estate's workload. Boxes have no runs of their
-    # own, and file watchers' "runs" are waits that become sensors in Airflow,
-    # so neither belongs in task frequency, duration or concurrency.
-    # In dry-run mode this instance's own runs are stub dispatches, so only
-    # the client's imported history describes real timing.
-    workload = compute_workload_profile(
-        session, [r.job_name for r in a.results
-                  if (r.job_type or "").upper() not in ("BOX", "FILEWATCH")],
-        sources=("imported",) if a.mode == "dry_run" else ("imported", "live"))
+    workload = _workload(session, a)
+    insights = _history_insights(session, a)
 
     return AssessmentReportResponse(
         generated_at   = datetime.now(),
@@ -363,12 +385,14 @@ def get_report(
         execution_mode = a.mode,
         simulation     = a.simulation,
         coverage       = a.coverage,
-        jobs           = [_job_record(r, ai_budget.by_job.get(r.job_name)) for r in a.results],
+        jobs           = [_job_record(r, ai_budget.by_job.get(r.job_name),
+                                      insights.job_facts.get(r.job_name)) for r in a.results],
         box_breakdown  = box_effort_breakdown(a.results),
         summary        = _summary_response(a.summary),
         ai_token_budget = _ai_token_budget_response(ai_budget),
         route_effort   = _route_effort_response(route_effort),
-        workload       = AssessmentWorkload(**workload.as_dict()),
+        workload       = workload,
+        history_insights = AssessmentHistoryInsights(**insights.as_dict()),
     )
 
 
@@ -442,15 +466,21 @@ def get_migration_report(
     )
     ai_budget = compute_token_budget(a.results)
     route_effort = compute_effort_by_route(ai_budget)
+    insights = _history_insights(session, a)
     return {
         "generated_at": datetime.now().isoformat(),
         "job_count": len(a.results),
         "simulation": a.simulation.model_dump(),
         "coverage": a.coverage.model_dump(),
-        "jobs": [_job_record(r, ai_budget.by_job.get(r.job_name)).model_dump() for r in a.results],
+        "jobs": [
+            _job_record(r, ai_budget.by_job.get(r.job_name), insights.job_facts.get(r.job_name)).model_dump()
+            for r in a.results
+        ],
         "box_breakdown": box_effort_breakdown(a.results),
         "summary": _summary_response(a.summary).model_dump(),
         "ai_token_budget": _ai_token_budget_response(ai_budget).model_dump(),
         "route_effort": _route_effort_response(route_effort).model_dump(),
-        "csv": export_csv(a.results),
+        "workload": _workload(session, a).model_dump(),
+        "history_insights": AssessmentHistoryInsights(**insights.as_dict()).model_dump(),
+        "csv": export_csv(a.results, insights.job_facts),
     }
